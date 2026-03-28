@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 
 import 'package:doorstep/app_routes.dart';
 import 'package:doorstep/app_theme.dart';
+import 'package:doorstep/profile/views/profile_tab.dart';
 
 import '../models/service_item.dart';
 import '../viewmodels/home_view_model.dart';
@@ -26,11 +27,7 @@ class HomeScreen extends StatelessWidget {
             subtitle: 'Your recent applications and service orders will appear here.',
             icon: Icons.assignment_rounded,
           ),
-          const InfoTab(
-            title: 'Profile',
-            subtitle: 'Manage your account, saved addresses, and preferences.',
-            icon: Icons.person_rounded,
-          ),
+          const ProfileTab(),
         ];
 
         return Scaffold(

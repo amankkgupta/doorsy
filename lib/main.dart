@@ -1,11 +1,20 @@
+import 'package:doorstep/app_constants.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'package:doorstep/app_routes.dart';
 import 'package:doorstep/app_theme.dart';
 import 'package:doorstep/providers.dart';
 
-void main() {
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+
+  await Supabase.initialize(
+    url: AppConstants.supaBaseUrl,
+    anonKey: AppConstants.supaBaseAnonKey,
+  );
+
   runApp(const MyApp());
 }
 
