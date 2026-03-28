@@ -25,10 +25,16 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Explore Services'), findsOneWidget);
-    expect(find.text('Daily Essentials'), findsOneWidget);
+    expect(find.text('Income Certificate'), findsOneWidget);
     expect(find.text('Home'), findsOneWidget);
-    expect(find.text('Help'), findsOneWidget);
+    expect(find.text('Chat'), findsOneWidget);
     expect(find.text('History'), findsOneWidget);
     expect(find.text('Profile'), findsOneWidget);
+
+    await tester.tap(find.text('Income Certificate'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Product Details'), findsOneWidget);
+    expect(find.text('Apply'), findsOneWidget);
   });
 }

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import 'package:doorstep/app_routes.dart';
 import 'package:doorstep/app_theme.dart';
 
 import '../models/service_item.dart';
@@ -16,14 +17,14 @@ class HomeScreen extends StatelessWidget {
         final pages = [
           HomeTab(services: viewModel.services),
           const InfoTab(
-            title: 'Help',
-            subtitle: 'Support is one tap away whenever you need assistance.',
-            icon: Icons.support_agent_rounded,
+            title: 'Chat',
+            subtitle: 'Start a conversation and get support in real time.',
+            icon: Icons.chat_bubble_rounded,
           ),
           const InfoTab(
-            title: 'History',
-            subtitle: 'Your recent requests and completed services will appear here.',
-            icon: Icons.history_rounded,
+            title: 'Orders',
+            subtitle: 'Your recent applications and service orders will appear here.',
+            icon: Icons.assignment_rounded,
           ),
           const InfoTab(
             title: 'Profile',
@@ -47,14 +48,14 @@ class HomeScreen extends StatelessWidget {
                 label: 'Home',
               ),
               NavigationDestination(
-                icon: Icon(Icons.help_outline_rounded),
-                selectedIcon: Icon(Icons.help_rounded),
-                label: 'Help',
+                icon: Icon(Icons.chat_bubble_outline_rounded),
+                selectedIcon: Icon(Icons.chat_bubble_rounded),
+                label: 'Chat',
               ),
               NavigationDestination(
-                icon: Icon(Icons.history_outlined),
-                selectedIcon: Icon(Icons.history_rounded),
-                label: 'History',
+                icon: Icon(Icons.assignment_outlined),
+                selectedIcon: Icon(Icons.assignment_rounded),
+                label: 'Orders',
               ),
               NavigationDestination(
                 icon: Icon(Icons.person_outline_rounded),
@@ -82,9 +83,9 @@ class HomeTab extends StatelessWidget {
         padding: const EdgeInsets.fromLTRB(20, 18, 20, 24),
         children: [
           Container(
-            padding: const EdgeInsets.all(24),
+            padding: const EdgeInsets.all(20),
             decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(32),
+              borderRadius: BorderRadius.circular(28),
               gradient: const LinearGradient(
                 colors: [AppTheme.splashDark, Color(0xFF0E7895)],
                 begin: Alignment.topLeft,
@@ -98,23 +99,23 @@ class HomeTab extends StatelessWidget {
                   'Doorstep',
                   style: TextStyle(
                     color: Colors.white,
-                    fontSize: 28,
+                    fontSize: 24,
                     fontWeight: FontWeight.w700,
                   ),
                 ),
-                SizedBox(height: 10),
+                SizedBox(height: 6),
                 Text(
-                  'Services and essentials made simple, fast, and nearby.',
+                  'Services made easy and at your doorstep.',
                   style: TextStyle(
                     color: Color(0xFFE0F7FF),
-                    fontSize: 15,
+                    fontSize: 14,
                     height: 1.4,
                   ),
                 ),
               ],
             ),
           ),
-          const SizedBox(height: 22),
+          const SizedBox(height: 18),
           const Text(
             'Explore Services',
             style: TextStyle(
@@ -138,84 +139,104 @@ class ServiceTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      margin: const EdgeInsets.only(bottom: 16),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(28),
-        boxShadow: const [
-          BoxShadow(
-            color: AppTheme.cardShadowColor,
-            blurRadius: 20,
-            offset: Offset(0, 12),
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(22),
+        onTap: () {
+          Navigator.pushNamed(
+            context,
+            AppRoutes.productDetails,
+            arguments: service,
+          );
+        },
+        child: Container(
+          margin: const EdgeInsets.only(bottom: 12),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(22),
+            boxShadow: const [
+              BoxShadow(
+                color: AppTheme.cardShadowColor,
+                blurRadius: 16,
+                offset: Offset(0, 8),
+              ),
+            ],
           ),
-        ],
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Row(
-          children: [
-            Container(
-              width: 110,
-              height: 110,
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(24),
-                gradient: LinearGradient(
-                  colors: service.colors,
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                ),
-              ),
-              child: Stack(
-                children: [
-                  Positioned(
-                    top: 16,
-                    right: 16,
-                    child: Container(
-                      width: 28,
-                      height: 28,
-                      decoration: BoxDecoration(
-                        color: Colors.white.withValues(alpha: 0.18),
-                        shape: BoxShape.circle,
+          child: Padding(
+            padding: const EdgeInsets.all(12),
+            child: Row(
+              children: [
+                Container(
+                  width: 78,
+                  height: 78,
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(18),
+                    gradient: LinearGradient(
+                      colors: service.colors,
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                    ),
+                  ),
+                  child: Stack(
+                    children: [
+                      Positioned(
+                        top: 12,
+                        right: 12,
+                        child: Container(
+                          width: 18,
+                          height: 18,
+                          decoration: BoxDecoration(
+                            color: Colors.white.withValues(alpha: 0.18),
+                            shape: BoxShape.circle,
+                          ),
+                        ),
                       ),
-                    ),
+                      Center(
+                        child: Icon(
+                          service.icon,
+                          color: Colors.white,
+                          size: 32,
+                        ),
+                      ),
+                    ],
                   ),
-                  Center(
-                    child: Icon(
-                      service.icon,
-                      color: Colors.white,
-                      size: 44,
-                    ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        service.title,
+                        style: const TextStyle(
+                          color: AppTheme.primaryTextColor,
+                          fontSize: 16,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        service.description,
+                        style: const TextStyle(
+                          color: AppTheme.secondaryTextColor,
+                          fontSize: 13,
+                          height: 1.3,
+                        ),
+                      ),
+                    ],
                   ),
-                ],
-              ),
+                ),
+                const SizedBox(width: 8),
+                const Icon(
+                  Icons.arrow_forward_ios_rounded,
+                  size: 16,
+                  color: AppTheme.secondaryTextColor,
+                ),
+              ],
             ),
-            const SizedBox(width: 16),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    service.title,
-                    style: const TextStyle(
-                      color: AppTheme.primaryTextColor,
-                      fontSize: 18,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  Text(
-                    service.description,
-                    style: const TextStyle(
-                      color: AppTheme.secondaryTextColor,
-                      fontSize: 14,
-                      height: 1.45,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ],
+          ),
         ),
       ),
     );
