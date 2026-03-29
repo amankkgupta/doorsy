@@ -49,7 +49,7 @@ class AuthViewModel extends ChangeNotifier {
         serverClientId: AppConstants.googleWebClientId,
       );
       _isGoogleInitialized = true;
-      // await _googleSignIn.attemptLightweightAuthentication();
+      await _googleSignIn.attemptLightweightAuthentication();
     } catch (_) {
       _errorMessage = 'Google Sign-In is not configured correctly.';
       notifyListeners();
@@ -88,7 +88,7 @@ class AuthViewModel extends ChangeNotifier {
       }
 
       final GoogleSignInAccount googleUser = await _googleSignIn.authenticate(
-        // scopeHint: _googleScopes,
+        scopeHint: _googleScopes,
       );
 
       final String? idToken = googleUser.authentication.idToken;
@@ -96,11 +96,11 @@ class AuthViewModel extends ChangeNotifier {
         throw const AuthException('No Google ID token returned.');
       }
 
-      // final GoogleSignInClientAuthorization authorization =
-      //     await googleUser.authorizationClient.authorizationForScopes(
-      //       _googleScopes,
-      //     ) ??
-      //     await googleUser.authorizationClient.authorizeScopes(_googleScopes);
+      final GoogleSignInClientAuthorization authorization =
+          await googleUser.authorizationClient.authorizationForScopes(
+            _googleScopes,
+          ) ??
+          await googleUser.authorizationClient.authorizeScopes(_googleScopes);
 
       // await _supabase.auth.signInWithIdToken(
       //   provider: OAuthProvider.google,
