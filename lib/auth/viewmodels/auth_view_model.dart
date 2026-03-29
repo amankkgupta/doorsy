@@ -42,14 +42,14 @@ class AuthViewModel extends ChangeNotifier {
     if (_isGoogleInitialized) {
       return;
     }
+    print("aman init google sdk");
 
     try {
       await _googleSignIn.initialize(
-        clientId: _clientId,
         serverClientId: AppConstants.googleWebClientId,
       );
       _isGoogleInitialized = true;
-      await _googleSignIn.attemptLightweightAuthentication();
+      // await _googleSignIn.attemptLightweightAuthentication();
     } catch (_) {
       _errorMessage = 'Google Sign-In is not configured correctly.';
       notifyListeners();
@@ -62,8 +62,6 @@ class AuthViewModel extends ChangeNotifier {
     }
 
     switch (defaultTargetPlatform) {
-      case TargetPlatform.android:
-        return AppConstants.googleAndroidClientId;
       default:
         return null;
     }
@@ -90,7 +88,7 @@ class AuthViewModel extends ChangeNotifier {
       }
 
       final GoogleSignInAccount googleUser = await _googleSignIn.authenticate(
-        scopeHint: _googleScopes,
+        // scopeHint: _googleScopes,
       );
 
       final String? idToken = googleUser.authentication.idToken;
@@ -98,22 +96,25 @@ class AuthViewModel extends ChangeNotifier {
         throw const AuthException('No Google ID token returned.');
       }
 
-      final GoogleSignInClientAuthorization authorization =
-          await googleUser.authorizationClient.authorizationForScopes(
-            _googleScopes,
-          ) ??
-          await googleUser.authorizationClient.authorizeScopes(_googleScopes);
+      // final GoogleSignInClientAuthorization authorization =
+      //     await googleUser.authorizationClient.authorizationForScopes(
+      //       _googleScopes,
+      //     ) ??
+      //     await googleUser.authorizationClient.authorizeScopes(_googleScopes);
 
-      await _supabase.auth.signInWithIdToken(
-        provider: OAuthProvider.google,
-        idToken: idToken,
-        accessToken: authorization.accessToken,
-      );
+      // await _supabase.auth.signInWithIdToken(
+      //   provider: OAuthProvider.google,
+      //   idToken: idToken,
+      //   accessToken: authorization.accessToken,
+      // );
     } on AuthException catch (error) {
+      print("aman authaa $error");
       _errorMessage = error.message;
     } on GoogleSignInException catch (error) {
+      print("aman authg $error");
       _errorMessage = error.description ?? 'Google sign in failed.';
-    } catch (_) {
+    } catch (e) {
+      print("aman auth $e");
       _errorMessage = 'Unable to sign in with Google right now.';
     } finally {
       _isLoading = false;

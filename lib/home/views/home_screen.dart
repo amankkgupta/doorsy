@@ -18,6 +18,11 @@ class HomeScreen extends StatelessWidget {
         final pages = [
           HomeTab(services: viewModel.services),
           const InfoTab(
+            title: 'Updates',
+            subtitle: 'Latest service updates and announcements will appear here.',
+            icon: Icons.campaign_rounded,
+          ),
+          const InfoTab(
             title: 'Chat',
             subtitle: 'Start a conversation and get support in real time.',
             icon: Icons.chat_bubble_rounded,
@@ -43,6 +48,11 @@ class HomeScreen extends StatelessWidget {
                 icon: Icon(Icons.home_outlined),
                 selectedIcon: Icon(Icons.home_rounded),
                 label: 'Home',
+              ),
+              NavigationDestination(
+                icon: Icon(Icons.campaign_outlined),
+                selectedIcon: Icon(Icons.campaign_rounded),
+                label: 'Updates',
               ),
               NavigationDestination(
                 icon: Icon(Icons.chat_bubble_outline_rounded),
