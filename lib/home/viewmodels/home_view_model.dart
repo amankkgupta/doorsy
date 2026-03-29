@@ -3,6 +3,12 @@ import 'package:flutter/material.dart';
 import '../models/service_item.dart';
 
 class HomeViewModel extends ChangeNotifier {
+  static const int homeTabIndex = 0;
+  static const int updatesTabIndex = 1;
+  static const int chatTabIndex = 2;
+  static const int ordersTabIndex = 3;
+  static const int profileTabIndex = 4;
+
   int _currentIndex = 0;
 
   final List<ServiceItem> _services = const [

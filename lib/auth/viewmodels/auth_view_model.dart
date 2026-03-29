@@ -1,6 +1,5 @@
 import 'dart:async';
 
-import 'package:doorstep/app_logger.dart';
 import 'package:flutter/foundation.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -42,8 +41,8 @@ class AuthViewModel extends ChangeNotifier {
   Future<void> _ensureUserRecord(User authUser) async {
     final existingUser = await _supabase
         .from('users')
-        .select('uuid')
-        .eq('uuid', authUser.id)
+        .select('user_id')
+        .eq('user_id', authUser.id)
         .maybeSingle();
 
     if (existingUser != null) {
@@ -57,7 +56,7 @@ class AuthViewModel extends ChangeNotifier {
         metadata['display_name']?.toString();
 
     await _supabase.from('users').insert({
-      'uuid': authUser.id,
+      'user_id': authUser.id,
       'name': name,
       'email': authUser.email,
     });

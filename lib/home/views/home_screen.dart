@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'package:doorstep/app_routes.dart';
 import 'package:doorstep/app_theme.dart';
+import 'package:doorstep/auth/viewmodels/auth_view_model.dart';
 import 'package:doorstep/profile/views/profile_tab.dart';
 
 import '../models/service_item.dart';
@@ -27,11 +29,7 @@ class HomeScreen extends StatelessWidget {
             subtitle: 'Start a conversation and get support in real time.',
             icon: Icons.chat_bubble_rounded,
           ),
-          const InfoTab(
-            title: 'Orders',
-            subtitle: 'Your recent applications and service orders will appear here.',
-            icon: Icons.assignment_rounded,
-          ),
+          const OrdersTab(),
           const ProfileTab(),
         ];
 
@@ -322,6 +320,303 @@ class InfoTab extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+class OrdersTab extends StatefulWidget {
+  const OrdersTab({super.key});
+
+  @override
+  State<OrdersTab> createState() => _OrdersTabState();
+}
+
+class _OrdersTabState extends State<OrdersTab> {
+  Future<List<Map<String, dynamic>>>? _ordersFuture;
+  String? _lastUserId;
+  int? _lastIndex;
+
+  Future<List<Map<String, dynamic>>> _fetchOrders(String userId) async {
+    final response = await Supabase.instance.client
+        .from('orders')
+        .select(
+          'product_name, created_at, status, transaction_id, message',
+        )
+        .eq('user_id', userId)
+        .order('created_at', ascending: false);
+
+    return List<Map<String, dynamic>>.from(response);
+  }
+
+  void _refreshOrders(String userId) {
+    _ordersFuture = _fetchOrders(userId);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final authViewModel = context.watch<AuthViewModel>();
+    final homeViewModel = context.watch<HomeViewModel>();
+    final userId = authViewModel.user?.id;
+
+    if (userId == null || userId.isEmpty) {
+      _ordersFuture = null;
+      _lastUserId = null;
+      _lastIndex = homeViewModel.currentIndex;
+      return const InfoTab(
+        title: 'Orders',
+        subtitle: 'Sign in to view your applications and service orders.',
+        icon: Icons.assignment_rounded,
+      );
+    }
+
+    final isOrdersActive =
+        homeViewModel.currentIndex == HomeViewModel.ordersTabIndex;
+    final shouldRefresh =
+        _ordersFuture == null ||
+        _lastUserId != userId ||
+        (isOrdersActive && _lastIndex != HomeViewModel.ordersTabIndex);
+
+    if (shouldRefresh) {
+      _lastUserId = userId;
+      _refreshOrders(userId);
+    }
+    _lastIndex = homeViewModel.currentIndex;
+
+    return SafeArea(
+      child: FutureBuilder<List<Map<String, dynamic>>>(
+        future: _ordersFuture,
+        builder: (context, snapshot) {
+          if (snapshot.connectionState == ConnectionState.waiting) {
+            return const Center(child: CircularProgressIndicator());
+          }
+
+          if (snapshot.hasError) {
+            return const Center(
+              child: Padding(
+                padding: EdgeInsets.all(24),
+                child: Text(
+                  'Unable to load orders right now.',
+                  style: TextStyle(
+                    color: AppTheme.secondaryTextColor,
+                    fontSize: 15,
+                  ),
+                  textAlign: TextAlign.center,
+                ),
+              ),
+            );
+          }
+
+          final orders = snapshot.data ?? const <Map<String, dynamic>>[];
+          if (orders.isEmpty) {
+            return const Center(
+              child: Padding(
+                padding: EdgeInsets.all(24),
+                child: Text(
+                  'No orders yet. Your applications will appear here once created.',
+                  style: TextStyle(
+                    color: AppTheme.secondaryTextColor,
+                    fontSize: 15,
+                    height: 1.5,
+                  ),
+                  textAlign: TextAlign.center,
+                ),
+              ),
+            );
+          }
+
+          return RefreshIndicator(
+            onRefresh: () async {
+              _refreshOrders(userId);
+              setState(() {});
+              await _ordersFuture;
+            },
+            child: ListView.builder(
+              padding: const EdgeInsets.fromLTRB(20, 18, 20, 24),
+              itemCount: orders.length + 1,
+              itemBuilder: (context, index) {
+                if (index == 0) {
+                  return const Padding(
+                    padding: EdgeInsets.only(bottom: 16),
+                    child: Text(
+                      'Orders',
+                      style: TextStyle(
+                        color: AppTheme.primaryTextColor,
+                        fontSize: 24,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  );
+                }
+
+                return _OrderTile(order: orders[index - 1]);
+              },
+            ),
+          );
+        },
+      ),
+    );
+  }
+}
+
+class _OrderTile extends StatelessWidget {
+  const _OrderTile({required this.order});
+
+  final Map<String, dynamic> order;
+
+  Color _statusColor(String status) {
+    switch (status.toLowerCase()) {
+      case 'completed':
+        return const Color(0xFF239D55);
+      case 'rejected':
+        return const Color(0xFFD24B4B);
+      case 'refunded':
+        return const Color(0xFF9C6ADE);
+      case 'in progress':
+        return const Color(0xFFE39A22);
+      case 'applied':
+      default:
+        return AppTheme.seedColor;
+    }
+  }
+
+  String _formatDate(dynamic value) {
+    if (value is! String || value.isEmpty) {
+      return '--';
+    }
+
+    final dateTime = DateTime.tryParse(value);
+    if (dateTime == null) {
+      return value;
+    }
+
+    final local = dateTime.toLocal();
+    final month = [
+      'Jan',
+      'Feb',
+      'Mar',
+      'Apr',
+      'May',
+      'Jun',
+      'Jul',
+      'Aug',
+      'Sep',
+      'Oct',
+      'Nov',
+      'Dec',
+    ][local.month - 1];
+    final hour = local.hour % 12 == 0 ? 12 : local.hour % 12;
+    final minute = local.minute.toString().padLeft(2, '0');
+    final period = local.hour >= 12 ? 'PM' : 'AM';
+    return '${local.day} $month ${local.year}, $hour:$minute $period';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final productName = (order['product_name'] ?? 'Unknown Product').toString();
+    final createdAt = _formatDate(order['created_at']);
+    final status = (order['status'] ?? 'Applied').toString();
+    final transactionId = (order['transaction_id'] ?? '--').toString();
+    final message = (order['message'] ?? 'No message available').toString();
+    final statusColor = _statusColor(status);
+
+    return Container(
+      margin: const EdgeInsets.only(bottom: 14),
+      padding: const EdgeInsets.all(18),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(24),
+        boxShadow: const [
+          BoxShadow(
+            color: AppTheme.cardShadowColor,
+            blurRadius: 18,
+            offset: Offset(0, 10),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: Text(
+                  productName,
+                  style: const TextStyle(
+                    color: AppTheme.primaryTextColor,
+                    fontSize: 18,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+                decoration: BoxDecoration(
+                  color: statusColor.withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(999),
+                ),
+                child: Text(
+                  status,
+                  style: TextStyle(
+                    color: statusColor,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 14),
+          _OrderDetailRow(label: 'Created At', value: createdAt),
+          const SizedBox(height: 8),
+          _OrderDetailRow(label: 'Transaction ID', value: transactionId),
+          const SizedBox(height: 8),
+          _OrderDetailRow(label: 'Message', value: message),
+        ],
+      ),
+    );
+  }
+}
+
+class _OrderDetailRow extends StatelessWidget {
+  const _OrderDetailRow({
+    required this.label,
+    required this.value,
+  });
+
+  final String label;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        SizedBox(
+          width: 104,
+          child: Text(
+            label,
+            style: const TextStyle(
+              color: AppTheme.secondaryTextColor,
+              fontSize: 13,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Text(
+            value,
+            style: const TextStyle(
+              color: AppTheme.primaryTextColor,
+              fontSize: 14,
+              fontWeight: FontWeight.w600,
+              height: 1.4,
+            ),
+          ),
+        ),
+      ],
     );
   }
 }
