@@ -26,7 +26,7 @@ class ProductDetailsScreen extends StatelessWidget {
         child: SizedBox(
           height: 54,
           child: ElevatedButton(
-            onPressed: () {},
+            onPressed: () => _showApplyDialog(context),
             style: ElevatedButton.styleFrom(
               backgroundColor: AppTheme.seedColor,
               foregroundColor: Colors.white,
@@ -173,6 +173,78 @@ class ProductDetailsScreen extends StatelessWidget {
       ),
     );
   }
+
+  void _showApplyDialog(BuildContext context) {
+    showDialog<void>(
+      context: context,
+      builder: (dialogContext) {
+        return Dialog(
+          insetPadding: const EdgeInsets.symmetric(horizontal: 24),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(28),
+          ),
+          child: Padding(
+            padding: const EdgeInsets.all(22),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  'Application Progress',
+                  style: TextStyle(
+                    color: AppTheme.primaryTextColor,
+                    fontSize: 22,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                const Text(
+                  'Your application has started. Follow the remaining steps to complete it.',
+                  style: TextStyle(
+                    color: AppTheme.secondaryTextColor,
+                    fontSize: 14,
+                    height: 1.5,
+                  ),
+                ),
+                const SizedBox(height: 20),
+                ...List.generate(
+                  _steps.length,
+                  (index) => _StepTile(
+                    title: _steps[index],
+                    stepNumber: index + 1,
+                    isLast: index == _steps.length - 1,
+                    isCompleted: index == 0,
+                  ),
+                ),
+                const SizedBox(height: 18),
+                SizedBox(
+                  width: double.infinity,
+                  height: 48,
+                  child: ElevatedButton(
+                    onPressed: () => Navigator.of(dialogContext).pop(),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: AppTheme.seedColor,
+                      foregroundColor: Colors.white,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(16),
+                      ),
+                    ),
+                    child: const Text(
+                      'Pay for the service',
+                      style: TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
 }
 
 class _DocumentTile extends StatelessWidget {
@@ -227,14 +299,21 @@ class _StepTile extends StatelessWidget {
     required this.title,
     required this.stepNumber,
     required this.isLast,
+    this.isCompleted = false,
   });
 
   final String title;
   final int stepNumber;
   final bool isLast;
+  final bool isCompleted;
 
   @override
   Widget build(BuildContext context) {
+    final stepColor =
+        isCompleted ? const Color(0xFF2EAD62) : AppTheme.seedColor;
+    final connectorColor =
+        isCompleted ? const Color(0xFFBEE7CC) : const Color(0xFFD6EAF1);
+
     return IntrinsicHeight(
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -244,30 +323,38 @@ class _StepTile extends StatelessWidget {
               Container(
                 width: 34,
                 height: 34,
-                decoration: const BoxDecoration(
+                decoration: BoxDecoration(
                   shape: BoxShape.circle,
                   gradient: LinearGradient(
-                    colors: [AppTheme.seedColor, AppTheme.splashLight],
+                    colors: isCompleted
+                        ? const [Color(0xFF239D55), Color(0xFF53C87B)]
+                        : const [AppTheme.seedColor, AppTheme.splashLight],
                     begin: Alignment.topLeft,
                     end: Alignment.bottomRight,
                   ),
                 ),
                 alignment: Alignment.center,
-                child: Text(
-                  '$stepNumber',
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 14,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
+                child: isCompleted
+                    ? const Icon(
+                        Icons.check_rounded,
+                        color: Colors.white,
+                        size: 18,
+                      )
+                    : Text(
+                        '$stepNumber',
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 14,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
               ),
               if (!isLast)
                 Expanded(
                   child: Container(
                     width: 2,
                     margin: const EdgeInsets.symmetric(vertical: 6),
-                    color: const Color(0xFFD6EAF1),
+                    color: connectorColor,
                   ),
                 ),
             ],
@@ -278,8 +365,8 @@ class _StepTile extends StatelessWidget {
               padding: EdgeInsets.only(bottom: isLast ? 0 : 18, top: 6),
               child: Text(
                 title,
-                style: const TextStyle(
-                  color: AppTheme.primaryTextColor,
+                style: TextStyle(
+                  color: isCompleted ? stepColor : AppTheme.primaryTextColor,
                   fontSize: 15,
                   fontWeight: FontWeight.w600,
                   height: 1.4,

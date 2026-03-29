@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:doorstep/app_logger.dart';
 import 'package:flutter/foundation.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -149,8 +150,11 @@ class AuthViewModel extends ChangeNotifier {
     notifyListeners();
 
     try {
+      _supabase.auth.stopAutoRefresh();
       await _googleSignIn.signOut();
-      await _supabase.auth.signOut();
+      await _supabase.auth.signOut(scope: SignOutScope.local);
+      _user = null;
+      _errorMessage = null;
     } on AuthException catch (error) {
       _errorMessage = error.message;
     } on GoogleSignInException catch (error) {
