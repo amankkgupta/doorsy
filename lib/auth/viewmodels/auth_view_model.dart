@@ -8,14 +8,14 @@ import 'package:doorstep/app_constants.dart';
 
 class AuthViewModel extends ChangeNotifier {
   AuthViewModel() {
-    _user = _supabase.auth.currentUser;
     _authSubscription = _supabase.auth.onAuthStateChange.listen((event) {
-      _user = event.session?.user;
+      _user = event.session?.user ?? _supabase.auth.currentSession?.user ?? _user;
       _errorMessage = null;
+      _isInitializing = false;
       notifyListeners();
     });
 
-    unawaited(_initializeGoogleSignIn());
+    unawaited(_bootstrapAuth());
   }
 
   final SupabaseClient _supabase = Supabase.instance.client;
@@ -32,11 +32,20 @@ class AuthViewModel extends ChangeNotifier {
   String? _errorMessage;
   bool _isLoading = false;
   bool _isGoogleInitialized = false;
+  bool _isInitializing = true;
 
   bool get isLoggedIn => _user != null;
   bool get isLoading => _isLoading;
+  bool get isInitializing => _isInitializing;
   String? get errorMessage => _errorMessage;
   User? get user => _user;
+
+  Future<void> _bootstrapAuth() async {
+    _user = _supabase.auth.currentSession?.user ?? _supabase.auth.currentUser;
+    await _initializeGoogleSignIn();
+    _isInitializing = false;
+    notifyListeners();
+  }
 
   Future<void> _ensureUserRecord(User authUser) async {
     final existingUser = await _supabase
@@ -74,7 +83,6 @@ class AuthViewModel extends ChangeNotifier {
       await _googleSignIn.attemptLightweightAuthentication();
     } catch (_) {
       _errorMessage = 'Google Sign-In is not configured correctly.';
-      notifyListeners();
     }
   }
 

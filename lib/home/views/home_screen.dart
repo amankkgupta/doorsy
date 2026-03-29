@@ -1,4 +1,6 @@
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -24,11 +26,7 @@ class HomeScreen extends StatelessWidget {
             subtitle: 'Latest service updates and announcements will appear here.',
             icon: Icons.campaign_rounded,
           ),
-          const InfoTab(
-            title: 'Chat',
-            subtitle: 'Start a conversation and get support in real time.',
-            icon: Icons.chat_bubble_rounded,
-          ),
+          const SupportTab(),
           const OrdersTab(),
           const ProfileTab(),
         ];
@@ -53,9 +51,9 @@ class HomeScreen extends StatelessWidget {
                 label: 'Updates',
               ),
               NavigationDestination(
-                icon: Icon(Icons.chat_bubble_outline_rounded),
-                selectedIcon: Icon(Icons.chat_bubble_rounded),
-                label: 'Chat',
+                icon: Icon(Icons.support_agent_outlined),
+                selectedIcon: Icon(Icons.support_agent_rounded),
+                label: 'Support',
               ),
               NavigationDestination(
                 icon: Icon(Icons.assignment_outlined),
@@ -324,32 +322,96 @@ class InfoTab extends StatelessWidget {
   }
 }
 
-class OrdersTab extends StatefulWidget {
-  const OrdersTab({super.key});
+class SupportTab extends StatefulWidget {
+  const SupportTab({super.key});
 
   @override
-  State<OrdersTab> createState() => _OrdersTabState();
+  State<SupportTab> createState() => _SupportTabState();
 }
 
-class _OrdersTabState extends State<OrdersTab> {
-  Future<List<Map<String, dynamic>>>? _ordersFuture;
+class _SupportTabState extends State<SupportTab> {
+  List<Map<String, dynamic>> _requirements = const [];
   String? _lastUserId;
   int? _lastIndex;
+  bool _hasAutoLoaded = false;
+  bool _isLoading = false;
+  Object? _error;
 
-  Future<List<Map<String, dynamic>>> _fetchOrders(String userId) async {
+  Future<List<Map<String, dynamic>>> _fetchRequirements(String userId) async {
     final response = await Supabase.instance.client
-        .from('orders')
-        .select(
-          'product_name, created_at, status, transaction_id, message',
-        )
+        .from('requirements')
+        .select('requirement_id, requirement_name, requirement_desc')
         .eq('user_id', userId)
-        .order('created_at', ascending: false);
+        .or('is_fixed.is.false,is_fixed.is.null')
+        .order('requirement_id');
 
     return List<Map<String, dynamic>>.from(response);
   }
 
-  void _refreshOrders(String userId) {
-    _ordersFuture = _fetchOrders(userId);
+  Future<void> _loadRequirements(String userId) async {
+    setState(() {
+      _isLoading = true;
+      _error = null;
+    });
+
+    try {
+      final items = await _fetchRequirements(userId);
+      if (!mounted) {
+        return;
+      }
+
+      setState(() {
+        _requirements = items;
+      });
+    } catch (error) {
+      if (!mounted) {
+        return;
+      }
+      setState(() {
+        _error = error;
+      });
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isLoading = false;
+        });
+      }
+    }
+  }
+
+  void _scheduleLoad(String userId) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) {
+        return;
+      }
+      _loadRequirements(userId);
+    });
+  }
+
+  Future<void> _pickFile(BuildContext context) async {
+    final result = await FilePicker.platform.pickFiles(
+      type: FileType.custom,
+      allowedExtensions: const [
+        'pdf',
+        'jpg',
+        'jpeg',
+        'png',
+        'webp',
+        'heic',
+      ],
+    );
+
+    if (result == null || result.files.isEmpty || !context.mounted) {
+      return;
+    }
+
+    final fileName = result.files.single.name;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text('Selected: $fileName'),
+        duration: const Duration(seconds: 1),
+      ),
+    );
   }
 
   @override
@@ -359,9 +421,321 @@ class _OrdersTabState extends State<OrdersTab> {
     final userId = authViewModel.user?.id;
 
     if (userId == null || userId.isEmpty) {
-      _ordersFuture = null;
+      _requirements = const [];
       _lastUserId = null;
       _lastIndex = homeViewModel.currentIndex;
+      _hasAutoLoaded = false;
+      _isLoading = false;
+      _error = null;
+      return const InfoTab(
+        title: 'Support',
+        subtitle: 'Sign in to view and upload pending requirements.',
+        icon: Icons.support_agent_rounded,
+      );
+    }
+
+    if (_lastUserId != userId) {
+      _requirements = const [];
+      _error = null;
+      _hasAutoLoaded = false;
+      _lastUserId = userId;
+    }
+
+    final isSupportActive =
+        homeViewModel.currentIndex == HomeViewModel.chatTabIndex;
+    final shouldLoad =
+        isSupportActive &&
+        !_hasAutoLoaded &&
+        _lastIndex != HomeViewModel.chatTabIndex;
+
+    if (shouldLoad) {
+      _hasAutoLoaded = true;
+      _scheduleLoad(userId);
+    }
+    _lastIndex = homeViewModel.currentIndex;
+
+    if (_isLoading && _requirements.isEmpty) {
+      return const Center(child: CircularProgressIndicator());
+    }
+
+    if (_error != null && _requirements.isEmpty) {
+      return const Center(
+        child: Padding(
+          padding: EdgeInsets.all(24),
+          child: Text(
+            'Unable to load support requirements right now.',
+            style: TextStyle(
+              color: AppTheme.secondaryTextColor,
+              fontSize: 15,
+            ),
+            textAlign: TextAlign.center,
+          ),
+        ),
+      );
+    }
+
+    if (_requirements.isEmpty) {
+      return const InfoTab(
+        title: 'Support',
+        subtitle: 'No pending requirements at the moment.',
+        icon: Icons.support_agent_rounded,
+      );
+    }
+
+    return SafeArea(
+      child: ListView.builder(
+        padding: const EdgeInsets.fromLTRB(20, 18, 20, 24),
+        itemCount: _requirements.length + 1,
+        itemBuilder: (context, index) {
+          if (index == 0) {
+            return Padding(
+              padding: const EdgeInsets.only(bottom: 16),
+              child: Row(
+                children: [
+                  const Expanded(
+                    child: Text(
+                      'Support',
+                      style: TextStyle(
+                        color: AppTheme.primaryTextColor,
+                        fontSize: 24,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                  IconButton(
+                    onPressed: _isLoading ? null : () => _loadRequirements(userId),
+                    icon: const Icon(
+                      Icons.refresh_rounded,
+                      color: AppTheme.seedColor,
+                    ),
+                    tooltip: 'Refresh support',
+                  ),
+                ],
+              ),
+            );
+          }
+
+          final requirement = _requirements[index - 1];
+          return _RequirementTile(
+            requirement: requirement,
+            onUpload: () => _pickFile(context),
+          );
+        },
+      ),
+    );
+  }
+}
+
+class _RequirementTile extends StatelessWidget {
+  const _RequirementTile({
+    required this.requirement,
+    required this.onUpload,
+  });
+
+  final Map<String, dynamic> requirement;
+  final VoidCallback onUpload;
+
+  @override
+  Widget build(BuildContext context) {
+    final requirementName =
+        (requirement['requirement_name'] ?? 'Requirement').toString();
+    final requirementDesc =
+        (requirement['requirement_desc'] ?? 'No description available.')
+            .toString();
+
+    return Container(
+      margin: const EdgeInsets.only(bottom: 14),
+      padding: const EdgeInsets.all(18),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(24),
+        boxShadow: const [
+          BoxShadow(
+            color: AppTheme.cardShadowColor,
+            blurRadius: 18,
+            offset: Offset(0, 10),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: Text(
+                  requirementName,
+                  style: const TextStyle(
+                    color: AppTheme.primaryTextColor,
+                    fontSize: 17,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 12),
+              SizedBox(
+                height: 40,
+                child: ElevatedButton(
+                  onPressed: onUpload,
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: AppTheme.seedColor,
+                    foregroundColor: Colors.white,
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                  ),
+                  child: const Text(
+                    'Upload',
+                    style: TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Text(
+            requirementDesc,
+            style: const TextStyle(
+              color: AppTheme.secondaryTextColor,
+              fontSize: 14,
+              height: 1.5,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class OrdersTab extends StatefulWidget {
+  const OrdersTab({super.key});
+
+  @override
+  State<OrdersTab> createState() => _OrdersTabState();
+}
+
+class _OrdersTabState extends State<OrdersTab> {
+  static const int _pageSize = 5;
+
+  final List<Map<String, dynamic>> _orders = [];
+  String? _lastUserId;
+  int? _lastIndex;
+  bool _isInitialLoading = false;
+  bool _isLoadingMore = false;
+  bool _hasMore = true;
+  Object? _error;
+
+  Future<List<Map<String, dynamic>>> _fetchOrdersPage(
+    String userId, {
+    required int from,
+    required int to,
+  }) async {
+    final response = await Supabase.instance.client
+        .from('orders')
+        .select(
+          'order_id, product_name, created_at, status, message',
+        )
+        .eq('user_id', userId)
+        .range(from, to)
+        .order('created_at', ascending: false);
+
+    return List<Map<String, dynamic>>.from(response);
+  }
+
+  Future<void> _loadOrders(
+    String userId, {
+    bool reset = false,
+  }) async {
+    if ((_isInitialLoading || _isLoadingMore) && !reset) {
+      return;
+    }
+
+    if (reset) {
+      setState(() {
+        _isInitialLoading = true;
+        _isLoadingMore = false;
+        _error = null;
+        _hasMore = true;
+        _orders.clear();
+      });
+    } else {
+      if (!_hasMore) {
+        return;
+      }
+      setState(() {
+        _isLoadingMore = true;
+        _error = null;
+      });
+    }
+
+    try {
+      final from = _orders.length;
+      final to = from + _pageSize - 1;
+      final items = await _fetchOrdersPage(
+        userId,
+        from: from,
+        to: to,
+      );
+
+      if (!mounted) {
+        return;
+      }
+
+      setState(() {
+        if (reset) {
+          _orders
+            ..clear()
+            ..addAll(items);
+        } else {
+          _orders.addAll(items);
+        }
+        _hasMore = items.length == _pageSize;
+      });
+    } catch (error) {
+      if (!mounted) {
+        return;
+      }
+      setState(() {
+        _error = error;
+      });
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isInitialLoading = false;
+          _isLoadingMore = false;
+        });
+      }
+    }
+  }
+
+  void _scheduleRefresh(String userId) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) {
+        return;
+      }
+      _loadOrders(userId, reset: true);
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final authViewModel = context.watch<AuthViewModel>();
+    final homeViewModel = context.watch<HomeViewModel>();
+    final userId = authViewModel.user?.id;
+
+    if (userId == null || userId.isEmpty) {
+      _orders.clear();
+      _lastUserId = null;
+      _lastIndex = homeViewModel.currentIndex;
+      _hasMore = true;
+      _isInitialLoading = false;
+      _isLoadingMore = false;
+      _error = null;
       return const InfoTab(
         title: 'Orders',
         subtitle: 'Sign in to view your applications and service orders.',
@@ -372,25 +746,25 @@ class _OrdersTabState extends State<OrdersTab> {
     final isOrdersActive =
         homeViewModel.currentIndex == HomeViewModel.ordersTabIndex;
     final shouldRefresh =
-        _ordersFuture == null ||
         _lastUserId != userId ||
-        (isOrdersActive && _lastIndex != HomeViewModel.ordersTabIndex);
+        (_orders.isEmpty &&
+            isOrdersActive &&
+            _lastIndex != HomeViewModel.ordersTabIndex);
 
     if (shouldRefresh) {
       _lastUserId = userId;
-      _refreshOrders(userId);
+      _scheduleRefresh(userId);
     }
     _lastIndex = homeViewModel.currentIndex;
 
     return SafeArea(
-      child: FutureBuilder<List<Map<String, dynamic>>>(
-        future: _ordersFuture,
-        builder: (context, snapshot) {
-          if (snapshot.connectionState == ConnectionState.waiting) {
+      child: Builder(
+        builder: (context) {
+          if (_isInitialLoading && _orders.isEmpty) {
             return const Center(child: CircularProgressIndicator());
           }
 
-          if (snapshot.hasError) {
+          if (_error != null && _orders.isEmpty) {
             return const Center(
               child: Padding(
                 padding: EdgeInsets.all(24),
@@ -406,8 +780,7 @@ class _OrdersTabState extends State<OrdersTab> {
             );
           }
 
-          final orders = snapshot.data ?? const <Map<String, dynamic>>[];
-          if (orders.isEmpty) {
+          if (_orders.isEmpty) {
             return const Center(
               child: Padding(
                 padding: EdgeInsets.all(24),
@@ -424,33 +797,80 @@ class _OrdersTabState extends State<OrdersTab> {
             );
           }
 
-          return RefreshIndicator(
-            onRefresh: () async {
-              _refreshOrders(userId);
-              setState(() {});
-              await _ordersFuture;
-            },
-            child: ListView.builder(
-              padding: const EdgeInsets.fromLTRB(20, 18, 20, 24),
-              itemCount: orders.length + 1,
-              itemBuilder: (context, index) {
-                if (index == 0) {
-                  return const Padding(
-                    padding: EdgeInsets.only(bottom: 16),
-                    child: Text(
-                      'Orders',
-                      style: TextStyle(
-                        color: AppTheme.primaryTextColor,
-                        fontSize: 24,
-                        fontWeight: FontWeight.w700,
+          return ListView.builder(
+            padding: const EdgeInsets.fromLTRB(20, 18, 20, 24),
+            itemCount: _orders.length + 2,
+            itemBuilder: (context, index) {
+              if (index == 0) {
+                return Padding(
+                  padding: const EdgeInsets.only(bottom: 16),
+                  child: Row(
+                    children: [
+                      const Expanded(
+                        child: Text(
+                          'Orders',
+                          style: TextStyle(
+                            color: AppTheme.primaryTextColor,
+                            fontSize: 24,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                      IconButton(
+                        onPressed: _isInitialLoading || _isLoadingMore
+                            ? null
+                            : () => _loadOrders(userId, reset: true),
+                        icon: const Icon(
+                          Icons.refresh_rounded,
+                          color: AppTheme.seedColor,
+                        ),
+                        tooltip: 'Refresh orders',
+                      ),
+                    ],
+                  ),
+                );
+              }
+
+              if (index <= _orders.length) {
+                return _OrderTile(order: _orders[index - 1]);
+              }
+
+              if (_isLoadingMore) {
+                return const Padding(
+                  padding: EdgeInsets.symmetric(vertical: 12),
+                  child: Center(child: CircularProgressIndicator()),
+                );
+              }
+
+              if (_hasMore) {
+                return Padding(
+                  padding: const EdgeInsets.only(top: 4),
+                  child: SizedBox(
+                    width: double.infinity,
+                    height: 48,
+                    child: OutlinedButton(
+                      onPressed: () => _loadOrders(userId),
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: AppTheme.seedColor,
+                        side: const BorderSide(color: AppTheme.seedColor),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(16),
+                        ),
+                      ),
+                      child: const Text(
+                        'Load more',
+                        style: TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w700,
+                        ),
                       ),
                     ),
-                  );
-                }
+                  ),
+                );
+              }
 
-                return _OrderTile(order: orders[index - 1]);
-              },
-            ),
+              return const SizedBox(height: 8);
+            },
           );
         },
       ),
@@ -513,11 +933,12 @@ class _OrderTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final productName = (order['product_name'] ?? 'Unknown Product').toString();
+    final orderId = (order['order_id'] ?? '--').toString();
     final createdAt = _formatDate(order['created_at']);
     final status = (order['status'] ?? 'Applied').toString();
-    final transactionId = (order['transaction_id'] ?? '--').toString();
     final message = (order['message'] ?? 'No message available').toString();
     final statusColor = _statusColor(status);
+    final hasErrorMessage = message.contains('!');
 
     return Container(
       margin: const EdgeInsets.only(bottom: 14),
@@ -525,6 +946,12 @@ class _OrderTile extends StatelessWidget {
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(24),
+        border: hasErrorMessage
+            ? Border.all(
+                color: const Color(0xFFD24B4B),
+                width: 1.4,
+              )
+            : null,
         boxShadow: const [
           BoxShadow(
             color: AppTheme.cardShadowColor,
@@ -568,13 +995,94 @@ class _OrderTile extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 14),
+          _OrderIdRow(orderId: orderId),
+          const SizedBox(height: 8),
           _OrderDetailRow(label: 'Created At', value: createdAt),
           const SizedBox(height: 8),
-          _OrderDetailRow(label: 'Transaction ID', value: transactionId),
-          const SizedBox(height: 8),
-          _OrderDetailRow(label: 'Message', value: message),
+          _OrderDetailRow(
+            label: 'Message',
+            value: message,
+            highlight: hasErrorMessage,
+          ),
         ],
       ),
+    );
+  }
+}
+
+class _OrderIdRow extends StatelessWidget {
+  const _OrderIdRow({required this.orderId});
+
+  final String orderId;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.center,
+      children: [
+        const SizedBox(
+          width: 104,
+          child: Text(
+            'Order ID',
+            style: TextStyle(
+              color: AppTheme.secondaryTextColor,
+              fontSize: 13,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+            decoration: BoxDecoration(
+              color: const Color(0xFFF7FBFD),
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: const Color(0xFFDCEBF1)),
+            ),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    orderId,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      color: AppTheme.primaryTextColor,
+                      fontSize: 14,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                InkWell(
+                  borderRadius: BorderRadius.circular(10),
+                  onTap: () async {
+                    await Clipboard.setData(ClipboardData(text: orderId));
+                    if (!context.mounted) {
+                      return;
+                    }
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(
+                        content: Text('Order ID copied'),
+                        duration: Duration(seconds: 1),
+                      ),
+                    );
+                  },
+                  child: const Padding(
+                    padding: EdgeInsets.all(2),
+                    child: Icon(
+                      Icons.copy_rounded,
+                      size: 18,
+                      color: AppTheme.seedColor,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ],
     );
   }
 }
@@ -583,10 +1091,12 @@ class _OrderDetailRow extends StatelessWidget {
   const _OrderDetailRow({
     required this.label,
     required this.value,
+    this.highlight = false,
   });
 
   final String label;
   final String value;
+  final bool highlight;
 
   @override
   Widget build(BuildContext context) {
@@ -608,10 +1118,12 @@ class _OrderDetailRow extends StatelessWidget {
         Expanded(
           child: Text(
             value,
-            style: const TextStyle(
-              color: AppTheme.primaryTextColor,
+            style: TextStyle(
+              color: highlight
+                  ? const Color(0xFFD24B4B)
+                  : AppTheme.primaryTextColor,
               fontSize: 14,
-              fontWeight: FontWeight.w600,
+              fontWeight: highlight ? FontWeight.w700 : FontWeight.w600,
               height: 1.4,
             ),
           ),

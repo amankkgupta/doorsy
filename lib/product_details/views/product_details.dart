@@ -204,7 +204,7 @@ class ProductDetailsScreen extends StatelessWidget {
                 await Supabase.instance.client.from('orders').insert({
                   'user_id': userId,
                   'product_name': service.title,
-                  'status': 'bought',
+                  'status': 'in_progress',
                   'transaction_id': _hardcodedTransactionId,
                   'message': 'Payment received. Your application is being processed.',
                 });

@@ -20,15 +20,46 @@ class ProfileTab extends StatelessWidget {
                   constraints: BoxConstraints(
                     minHeight: constraints.maxHeight - 48,
                   ),
-                  child: authViewModel.isLoggedIn
-                      ? _SignedInProfile(authViewModel: authViewModel)
-                      : _SignedOutProfile(authViewModel: authViewModel),
+                  child: authViewModel.isInitializing
+                      ? const _ProfileLoadingState()
+                      : authViewModel.isLoggedIn
+                          ? _SignedInProfile(authViewModel: authViewModel)
+                          : _SignedOutProfile(authViewModel: authViewModel),
                 ),
               );
             },
           ),
         );
       },
+    );
+  }
+}
+
+class _ProfileLoadingState extends StatelessWidget {
+  const _ProfileLoadingState();
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(28),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(32),
+        boxShadow: const [
+          BoxShadow(
+            color: Color(0x120B6E8A),
+            blurRadius: 24,
+            offset: Offset(0, 12),
+          ),
+        ],
+      ),
+      child: const Center(
+        child: Padding(
+          padding: EdgeInsets.symmetric(vertical: 48),
+          child: CircularProgressIndicator(),
+        ),
+      ),
     );
   }
 }
