@@ -38,12 +38,34 @@ class AuthViewModel extends ChangeNotifier {
   String? get errorMessage => _errorMessage;
   User? get user => _user;
 
+  Future<void> _ensureUserRecord(User authUser) async {
+    final existingUser = await _supabase
+        .from('users')
+        .select('uuid')
+        .eq('uuid', authUser.id)
+        .maybeSingle();
+
+    if (existingUser != null) {
+      return;
+    }
+
+    final metadata = authUser.userMetadata ?? <String, dynamic>{};
+    final name =
+        metadata['full_name']?.toString() ??
+        metadata['name']?.toString() ??
+        metadata['display_name']?.toString();
+
+    await _supabase.from('users').insert({
+      'uuid': authUser.id,
+      'name': name,
+      'email': authUser.email,
+    });
+  }
+
   Future<void> _initializeGoogleSignIn() async {
     if (_isGoogleInitialized) {
       return;
     }
-    print("aman init google sdk");
-
     try {
       await _googleSignIn.initialize(
         serverClientId: AppConstants.googleWebClientId,
@@ -53,17 +75,6 @@ class AuthViewModel extends ChangeNotifier {
     } catch (_) {
       _errorMessage = 'Google Sign-In is not configured correctly.';
       notifyListeners();
-    }
-  }
-
-  String? get _clientId {
-    if (kIsWeb) {
-      return null;
-    }
-
-    switch (defaultTargetPlatform) {
-      default:
-        return null;
     }
   }
 
@@ -102,19 +113,25 @@ class AuthViewModel extends ChangeNotifier {
           ) ??
           await googleUser.authorizationClient.authorizeScopes(_googleScopes);
 
-      // await _supabase.auth.signInWithIdToken(
-      //   provider: OAuthProvider.google,
-      //   idToken: idToken,
-      //   accessToken: authorization.accessToken,
-      // );
+      final AuthResponse response = await _supabase.auth.signInWithIdToken(
+        provider: OAuthProvider.google,
+        idToken: idToken,
+        accessToken: authorization.accessToken,
+      );
+
+      _user = response.user ?? _supabase.auth.currentUser;
+      if (_user != null) {
+        await _ensureUserRecord(_user!);
+      }
+      _errorMessage = null;
     } on AuthException catch (error) {
-      print("aman authaa $error");
+      debugPrint('Supabase auth error: $error');
       _errorMessage = error.message;
     } on GoogleSignInException catch (error) {
-      print("aman authg $error");
+      debugPrint('Google sign-in error: $error');
       _errorMessage = error.description ?? 'Google sign in failed.';
     } catch (e) {
-      print("aman auth $e");
+      debugPrint('Unexpected auth error: $e');
       _errorMessage = 'Unable to sign in with Google right now.';
     } finally {
       _isLoading = false;
