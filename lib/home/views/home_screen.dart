@@ -1,8 +1,11 @@
+import 'dart:io';
+
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import 'package:doorstep/app_routes.dart';
 import 'package:doorstep/app_theme.dart';
@@ -20,7 +23,7 @@ class HomeScreen extends StatelessWidget {
     return Consumer<HomeViewModel>(
       builder: (context, viewModel, _) {
         final pages = [
-          HomeTab(services: viewModel.services),
+          HomeTab(viewModel: viewModel),
           const InfoTab(
             title: 'Updates',
             subtitle: 'Latest service updates and announcements will appear here.',
@@ -75,9 +78,9 @@ class HomeScreen extends StatelessWidget {
 }
 
 class HomeTab extends StatelessWidget {
-  const HomeTab({super.key, required this.services});
+  const HomeTab({super.key, required this.viewModel});
 
-  final List<ServiceItem> services;
+  final HomeViewModel viewModel;
 
   @override
   Widget build(BuildContext context) {
@@ -128,7 +131,34 @@ class HomeTab extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 14),
-          ...services.map((service) => ServiceTile(service: service)),
+          if (viewModel.isLoadingProducts)
+            const Padding(
+              padding: EdgeInsets.only(top: 32),
+              child: Center(child: CircularProgressIndicator()),
+            )
+          else if (viewModel.productsError != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 20),
+              child: Column(
+                children: [
+                  Text(
+                    viewModel.productsError!,
+                    style: const TextStyle(
+                      color: AppTheme.secondaryTextColor,
+                      fontSize: 15,
+                    ),
+                    textAlign: TextAlign.center,
+                  ),
+                  const SizedBox(height: 14),
+                  OutlinedButton(
+                    onPressed: viewModel.loadProducts,
+                    child: const Text('Retry'),
+                  ),
+                ],
+              ),
+            )
+          else
+            ...viewModel.services.map((service) => ServiceTile(service: service)),
         ],
       ),
     );
@@ -330,6 +360,8 @@ class SupportTab extends StatefulWidget {
 }
 
 class _SupportTabState extends State<SupportTab> {
+  static const String _documentsBucket = 'documents';
+
   List<Map<String, dynamic>> _requirements = const [];
   String? _lastUserId;
   int? _lastIndex;
@@ -340,7 +372,9 @@ class _SupportTabState extends State<SupportTab> {
   Future<List<Map<String, dynamic>>> _fetchRequirements(String userId) async {
     final response = await Supabase.instance.client
         .from('requirements')
-        .select('requirement_id, requirement_name, requirement_desc')
+        .select(
+          'requirement_id, requirement_name, requirement_desc, requirement_type',
+        )
         .eq('user_id', userId)
         .or('is_fixed.is.false,is_fixed.is.null')
         .order('requirement_id');
@@ -388,30 +422,393 @@ class _SupportTabState extends State<SupportTab> {
     });
   }
 
-  Future<void> _pickFile(BuildContext context) async {
-    final result = await FilePicker.platform.pickFiles(
-      type: FileType.custom,
-      allowedExtensions: const [
-        'pdf',
-        'jpg',
-        'jpeg',
-        'png',
-        'webp',
-        'heic',
-      ],
-    );
+  Future<void> _closeRequirementDialog(BuildContext dialogContext) async {
+    FocusScope.of(dialogContext).unfocus();
+    await Future<void>.delayed(const Duration(milliseconds: 16));
+    if (!dialogContext.mounted) {
+      return;
+    }
+    Navigator.of(dialogContext).pop();
+  }
 
-    if (result == null || result.files.isEmpty || !context.mounted) {
+  Future<PlatformFile?> _pickFile(BuildContext context) async {
+    try {
+      final result = await FilePicker.platform.pickFiles(
+        type: FileType.custom,
+        withData: true,
+        allowedExtensions: const [
+          'pdf',
+          'jpg',
+          'jpeg',
+          'png',
+          'webp',
+          'heic',
+        ],
+      );
+
+      if (result == null || result.files.isEmpty) {
+        return null;
+      }
+
+      return result.files.single;
+    } on MissingPluginException {
+      try {
+        final result = await FilePicker.platform.pickFiles(
+          type: FileType.any,
+          withData: true,
+        );
+
+        if (result == null || result.files.isEmpty) {
+          return null;
+        }
+
+        return result.files.single;
+      } on MissingPluginException {
+        if (!context.mounted) {
+          return null;
+        }
+
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'File picker is not available yet. Please fully restart the app.',
+            ),
+          ),
+        );
+        return null;
+      }
+    }
+  }
+
+  Future<Uint8List> _readFileBytes(PlatformFile file) async {
+    if (file.bytes != null) {
+      return file.bytes!;
+    }
+
+    final filePath = file.path;
+    if (filePath == null || filePath.isEmpty) {
+      throw const FileSystemException('Unable to read the selected file.');
+    }
+
+    return File(filePath).readAsBytes();
+  }
+
+  String _buildStoragePath(String userId, Object requirementId, String fileName) {
+    final sanitizedFileName = fileName.replaceAll(RegExp(r'[^A-Za-z0-9._-]'), '_');
+    return '$userId/${DateTime.now().millisecondsSinceEpoch}_$sanitizedFileName';
+  }
+
+  String _contentTypeForFileName(String fileName) {
+    final extension = fileName.split('.').last.toLowerCase();
+    switch (extension) {
+      case 'pdf':
+        return 'application/pdf';
+      case 'jpg':
+      case 'jpeg':
+        return 'image/jpeg';
+      case 'png':
+        return 'image/png';
+      case 'webp':
+        return 'image/webp';
+      case 'heic':
+        return 'image/heic';
+      default:
+        return 'application/octet-stream';
+    }
+  }
+
+  Future<void> _submitRequirement({
+    required String userId,
+    required Map<String, dynamic> requirement,
+    PlatformFile? file,
+    String? textValue,
+  }) async {
+    final client = Supabase.instance.client;
+    final requirementId = requirement['requirement_id'];
+    final requirementName =
+        (requirement['requirement_name'] ?? 'Requirement').toString();
+    String? documentUrl;
+
+    try {
+      if (file != null) {
+        final fileBytes = await _readFileBytes(file);
+        final storagePath = _buildStoragePath(userId, requirementId, file.name);
+
+        await client.storage.from(_documentsBucket).uploadBinary(
+          storagePath,
+          fileBytes,
+          fileOptions: FileOptions(
+            contentType: _contentTypeForFileName(file.name),
+          ),
+        );
+
+        documentUrl = client.storage
+            .from(_documentsBucket)
+            .getPublicUrl(storagePath);
+      }
+
+      await client.from('documents').insert({
+        'user_id': userId,
+        'document_name': requirementName,
+        'document_url': documentUrl,
+        'document_text': textValue,
+      });
+
+      await client
+          .from('requirements')
+          .update({'is_fixed': true})
+          .eq('requirement_id', requirementId);
+    } catch (_) {}
+
+    if (!mounted) {
       return;
     }
 
-    final fileName = result.files.single.name;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text('Selected: $fileName'),
-        duration: const Duration(seconds: 1),
-      ),
+    setState(() {
+      _requirements = _requirements
+          .where((item) => item['requirement_id'] != requirementId)
+          .toList(growable: false);
+    });
+  }
+
+  Future<void> _showRequirementDialog(
+    BuildContext context,
+    String userId,
+    Map<String, dynamic> requirement,
+  ) async {
+    final parentContext = context;
+    final requirementType =
+        (requirement['requirement_type'] ?? 'file').toString().toLowerCase();
+    final isTextRequirement = requirementType == 'text';
+    final textController = TextEditingController();
+    final requirementName =
+        (requirement['requirement_name'] ?? 'Requirement').toString();
+    PlatformFile? selectedFile;
+    bool isSubmitting = false;
+    String? errorMessage;
+    bool didSubmit = false;
+
+    await showDialog<void>(
+      context: parentContext,
+      barrierDismissible: false,
+      builder: (dialogContext) {
+          return StatefulBuilder(
+            builder: (context, setDialogState) {
+              Future<void> handleSubmit() async {
+                final textValue = textController.text.trim();
+                if (isTextRequirement && textValue.isEmpty) {
+                  setDialogState(() {
+                    errorMessage = 'Please enter the required details.';
+                  });
+                  return;
+                }
+
+                if (!isTextRequirement && selectedFile == null) {
+                  setDialogState(() {
+                    errorMessage = 'Please choose a file before submitting.';
+                  });
+                  return;
+                }
+
+                setDialogState(() {
+                  isSubmitting = true;
+                  errorMessage = null;
+                });
+
+                try {
+                  await _submitRequirement(
+                    userId: userId,
+                    requirement: requirement,
+                    file: selectedFile,
+                    textValue: isTextRequirement ? textValue : null,
+                  );
+
+                  didSubmit = true;
+                  if (dialogContext.mounted) {
+                    Navigator.of(dialogContext).pop();
+                  }
+                } catch (_) {
+                  setDialogState(() {
+                    isSubmitting = false;
+                    errorMessage = 'Unable to submit right now. Please try again.';
+                  });
+                }
+              }
+
+              return AlertDialog(
+                insetPadding: const EdgeInsets.symmetric(
+                  horizontal: 24,
+                  vertical: 24,
+                ),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(28),
+                ),
+                contentPadding: const EdgeInsets.fromLTRB(24, 24, 24, 20),
+                content: SingleChildScrollView(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Align(
+                        alignment: Alignment.topRight,
+                        child: IconButton(
+                          onPressed: isSubmitting
+                              ? null
+                              : () => _closeRequirementDialog(dialogContext),
+                          icon: const Icon(
+                            Icons.close_rounded,
+                            color: AppTheme.secondaryTextColor,
+                            size: 30,
+                          ),
+                          iconSize: 30,
+                          padding: EdgeInsets.zero,
+                          constraints: const BoxConstraints(
+                            minWidth: 44,
+                            minHeight: 44,
+                          ),
+                          tooltip: 'Close',
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        requirementName,
+                        style: const TextStyle(
+                          color: AppTheme.primaryTextColor,
+                          fontSize: 20,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      Text(
+                        (requirement['requirement_desc'] ??
+                                'Provide the requested details to continue.')
+                            .toString(),
+                        style: const TextStyle(
+                          color: AppTheme.secondaryTextColor,
+                          fontSize: 14,
+                          height: 1.5,
+                        ),
+                      ),
+                      const SizedBox(height: 20),
+                      if (isTextRequirement) ...[
+                        TextField(
+                          controller: textController,
+                          maxLines: 4,
+                          decoration: InputDecoration(
+                            hintText: 'Enter details here',
+                            filled: true,
+                            fillColor: const Color(0xFFF4FAFC),
+                            border: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(18),
+                              borderSide: BorderSide.none,
+                            ),
+                          ),
+                        ),
+                      ] else ...[
+                        SizedBox(
+                          width: double.infinity,
+                          child: OutlinedButton(
+                            onPressed: isSubmitting
+                                ? null
+                                : () async {
+                                    final file = await _pickFile(context);
+                                    if (file == null) {
+                                      return;
+                                    }
+                                    setDialogState(() {
+                                      selectedFile = file;
+                                      errorMessage = null;
+                                    });
+                                  },
+                            style: OutlinedButton.styleFrom(
+                              foregroundColor: AppTheme.seedColor,
+                              side: const BorderSide(
+                                color: AppTheme.seedColor,
+                              ),
+                              padding: const EdgeInsets.symmetric(vertical: 14),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(16),
+                              ),
+                            ),
+                            child: const Text(
+                              'Choose File',
+                              style: TextStyle(
+                                fontSize: 15,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ),
+                        ),
+                        if (selectedFile != null) ...[
+                          const SizedBox(height: 10),
+                          Text(
+                            selectedFile!.name,
+                            style: const TextStyle(
+                              color: AppTheme.primaryTextColor,
+                              fontSize: 14,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ],
+                      ],
+                      if (errorMessage != null) ...[
+                        const SizedBox(height: 12),
+                        Text(
+                          errorMessage!,
+                          style: const TextStyle(
+                            color: Color(0xFFB3261E),
+                            fontSize: 13,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ],
+                      const SizedBox(height: 22),
+                      SizedBox(
+                        width: double.infinity,
+                        child: ElevatedButton(
+                          onPressed: isSubmitting ? null : handleSubmit,
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: AppTheme.seedColor,
+                            foregroundColor: Colors.white,
+                            elevation: 0,
+                            padding: const EdgeInsets.symmetric(vertical: 15),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(16),
+                            ),
+                          ),
+                          child: isSubmitting
+                              ? const SizedBox(
+                                  height: 20,
+                                  width: 20,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2.2,
+                                    color: Colors.white,
+                                  ),
+                                )
+                              : const Text(
+                                  'Submit',
+                                  style: TextStyle(
+                                    fontSize: 15,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              );
+            },
+          );
+      },
     );
+
+    if (didSubmit && parentContext.mounted) {
+      ScaffoldMessenger.of(parentContext).showSnackBar(
+        SnackBar(
+          content: Text('$requirementName submitted successfully.'),
+        ),
+      );
+    }
   }
 
   @override
@@ -474,14 +871,6 @@ class _SupportTabState extends State<SupportTab> {
       );
     }
 
-    if (_requirements.isEmpty) {
-      return const InfoTab(
-        title: 'Support',
-        subtitle: 'No pending requirements at the moment.',
-        icon: Icons.support_agent_rounded,
-      );
-    }
-
     return SafeArea(
       child: ListView.builder(
         padding: const EdgeInsets.fromLTRB(20, 18, 20, 24),
@@ -518,7 +907,7 @@ class _SupportTabState extends State<SupportTab> {
           final requirement = _requirements[index - 1];
           return _RequirementTile(
             requirement: requirement,
-            onUpload: () => _pickFile(context),
+            onAction: () => _showRequirementDialog(context, userId, requirement),
           );
         },
       ),
@@ -529,11 +918,11 @@ class _SupportTabState extends State<SupportTab> {
 class _RequirementTile extends StatelessWidget {
   const _RequirementTile({
     required this.requirement,
-    required this.onUpload,
+    required this.onAction,
   });
 
   final Map<String, dynamic> requirement;
-  final VoidCallback onUpload;
+  final VoidCallback onAction;
 
   @override
   Widget build(BuildContext context) {
@@ -542,6 +931,9 @@ class _RequirementTile extends StatelessWidget {
     final requirementDesc =
         (requirement['requirement_desc'] ?? 'No description available.')
             .toString();
+    final requirementType =
+        (requirement['requirement_type'] ?? 'file').toString().toLowerCase();
+    final actionLabel = requirementType == 'text' ? 'Add' : 'Upload';
 
     return Container(
       margin: const EdgeInsets.only(bottom: 14),
@@ -561,11 +953,13 @@ class _RequirementTile extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
+            crossAxisAlignment: CrossAxisAlignment.center,
             children: [
               Expanded(
                 child: Text(
                   requirementName,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
                     color: AppTheme.primaryTextColor,
                     fontSize: 17,
@@ -577,18 +971,20 @@ class _RequirementTile extends StatelessWidget {
               SizedBox(
                 height: 40,
                 child: ElevatedButton(
-                  onPressed: onUpload,
+                  onPressed: onAction,
                   style: ElevatedButton.styleFrom(
                     backgroundColor: AppTheme.seedColor,
                     foregroundColor: Colors.white,
+                    elevation: 0,
                     padding: const EdgeInsets.symmetric(horizontal: 16),
+                    minimumSize: const Size(92, 40),
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(14),
                     ),
                   ),
-                  child: const Text(
-                    'Upload',
-                    style: TextStyle(
+                  child: Text(
+                    actionLabel,
+                    style: const TextStyle(
                       fontSize: 14,
                       fontWeight: FontWeight.w700,
                     ),
@@ -638,7 +1034,7 @@ class _OrdersTabState extends State<OrdersTab> {
     final response = await Supabase.instance.client
         .from('orders')
         .select(
-          'order_id, product_name, created_at, status, message',
+          'order_id, product_name, created_at, status, message, first_document_url, first_document_name, second_document_url, second_document_name',
         )
         .eq('user_id', userId)
         .range(from, to)
@@ -930,6 +1326,14 @@ class _OrderTile extends StatelessWidget {
     return '${local.day} $month ${local.year}, $hour:$minute $period';
   }
 
+  String? _normalizedUrl(dynamic value) {
+    final text = value?.toString().trim();
+    if (text == null || text.isEmpty) {
+      return null;
+    }
+    return text;
+  }
+
   @override
   Widget build(BuildContext context) {
     final productName = (order['product_name'] ?? 'Unknown Product').toString();
@@ -939,6 +1343,12 @@ class _OrderTile extends StatelessWidget {
     final message = (order['message'] ?? 'No message available').toString();
     final statusColor = _statusColor(status);
     final hasErrorMessage = message.contains('!');
+    final firstDocumentUrl = _normalizedUrl(order['first_document_url']);
+    final secondDocumentUrl = _normalizedUrl(order['second_document_url']);
+    final firstDocumentName =
+        (order['first_document_name'] ?? 'First Document').toString();
+    final secondDocumentName =
+        (order['second_document_name'] ?? 'Second Document').toString();
 
     return Container(
       margin: const EdgeInsets.only(bottom: 14),
@@ -1004,6 +1414,20 @@ class _OrderTile extends StatelessWidget {
             value: message,
             highlight: hasErrorMessage,
           ),
+          if (firstDocumentUrl != null) ...[
+            const SizedBox(height: 8),
+            _OrderDocumentRow(
+              name: firstDocumentName,
+              url: firstDocumentUrl,
+            ),
+          ],
+          if (secondDocumentUrl != null) ...[
+            const SizedBox(height: 8),
+            _OrderDocumentRow(
+              name: secondDocumentName,
+              url: secondDocumentUrl,
+            ),
+          ],
         ],
       ),
     );
@@ -1129,6 +1553,78 @@ class _OrderDetailRow extends StatelessWidget {
           ),
         ),
       ],
+    );
+  }
+}
+
+class _OrderDocumentRow extends StatelessWidget {
+  const _OrderDocumentRow({
+    required this.name,
+    required this.url,
+  });
+
+  final String name;
+  final String url;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      decoration: BoxDecoration(
+        color: const Color(0xFFF7FBFD),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: const Color(0xFFDCEBF1)),
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(
+              name,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                color: AppTheme.primaryTextColor,
+                fontSize: 14,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ),
+          const SizedBox(width: 8),
+          InkWell(
+            borderRadius: BorderRadius.circular(10),
+            onTap: () async {
+              final uri = Uri.tryParse(url);
+              if (uri == null) {
+                return;
+              }
+
+              final launched = await launchUrl(
+                uri,
+                mode: LaunchMode.externalApplication,
+              );
+              if (launched || !context.mounted) {
+                return;
+              }
+
+              ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(
+                  content: Text('Unable to open document'),
+                  duration: Duration(seconds: 1),
+                ),
+              );
+            },
+            child: const Padding(
+              padding: EdgeInsets.all(2),
+              child: Icon(
+                Icons.download_rounded,
+                size: 20,
+                color: AppTheme.seedColor,
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

@@ -6,11 +6,15 @@ import 'package:doorstep/app_theme.dart';
 import 'package:doorstep/home/models/service_item.dart';
 import 'package:doorstep/home/viewmodels/home_view_model.dart';
 
-class ProductDetailsScreen extends StatelessWidget {
+class ProductDetailsScreen extends StatefulWidget {
   const ProductDetailsScreen({super.key});
 
-  static const String _hardcodedTransactionId = 'TXN_5001';
+  @override
+  State<ProductDetailsScreen> createState() => _ProductDetailsScreenState();
+}
 
+class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
+  static const String _hardcodedTransactionId = 'TXN_5001';
   static const List<String> _steps = [
     'Click on Apply',
     'Pay for the service',
@@ -18,165 +22,72 @@ class ProductDetailsScreen extends StatelessWidget {
     'Application completed',
   ];
 
-  @override
-  Widget build(BuildContext context) {
-    final service = ModalRoute.of(context)!.settings.arguments as ServiceItem;
+  Future<Map<String, dynamic>>? _productFuture;
+  String? _productId;
 
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('Product Details'),
-      ),
-      bottomNavigationBar: SafeArea(
-        minimum: const EdgeInsets.fromLTRB(20, 12, 20, 20),
-        child: SizedBox(
-          height: 54,
-          child: ElevatedButton(
-            onPressed: () => _showApplyDialog(context, service),
-            style: ElevatedButton.styleFrom(
-              backgroundColor: AppTheme.seedColor,
-              foregroundColor: Colors.white,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(18),
-              ),
-            ),
-            child: const Text(
-              'Apply',
-              style: TextStyle(
-                fontSize: 16,
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-          ),
-        ),
-      ),
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.all(20),
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(24),
-                gradient: LinearGradient(
-                  colors: service.colors,
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                ),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    service.title,
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontSize: 24,
-                      fontWeight: FontWeight.w800,
-                    ),
-                  ),
-                  const SizedBox(height: 6),
-                  Text(
-                    service.description,
-                    style: const TextStyle(
-                      color: Color(0xFFE8F7FC),
-                      fontSize: 14,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 20),
-            const Text(
-              'Description',
-              style: TextStyle(
-                color: AppTheme.primaryTextColor,
-                fontSize: 20,
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-            const SizedBox(height: 10),
-            Text(
-              '${service.title} service lets the user review the details and continue with the application process.',
-              style: const TextStyle(
-                color: AppTheme.secondaryTextColor,
-                fontSize: 15,
-                height: 1.6,
-              ),
-            ),
-            const SizedBox(height: 24),
-            const Text(
-              'Document Required',
-              style: TextStyle(
-                color: AppTheme.primaryTextColor,
-                fontSize: 20,
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-            const SizedBox(height: 12),
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.all(18),
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(24),
-                boxShadow: const [
-                  BoxShadow(
-                    color: AppTheme.cardShadowColor,
-                    blurRadius: 18,
-                    offset: Offset(0, 10),
-                  ),
-                ],
-              ),
-              child: Column(
-                children: const [
-                  _DocumentTile(title: 'Addhar Card'),
-                  _DocumentTile(title: 'Pan Card'),
-                  _DocumentTile(title: 'Passport Size Photo'),
-                  _DocumentTile(title: 'Signature', isLast: true),
-                ],
-              ),
-            ),
-            const SizedBox(height: 24),
-            const Text(
-              'Process Steps',
-              style: TextStyle(
-                color: AppTheme.primaryTextColor,
-                fontSize: 20,
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-            const SizedBox(height: 14),
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.all(18),
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(24),
-                boxShadow: const [
-                  BoxShadow(
-                    color: AppTheme.cardShadowColor,
-                    blurRadius: 18,
-                    offset: Offset(0, 10),
-                  ),
-                ],
-              ),
-              child: Column(
-                children: List.generate(
-                  _steps.length,
-                  (index) => _StepTile(
-                    title: _steps[index],
-                    stepNumber: index + 1,
-                    isLast: index == _steps.length - 1,
-                  ),
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+
+    final service = ModalRoute.of(context)!.settings.arguments as ServiceItem;
+    if (_productId == service.productId) {
+      return;
+    }
+
+    _productId = service.productId;
+    _productFuture = _fetchProductDetails(service.productId);
+  }
+
+  Future<Map<String, dynamic>> _fetchProductDetails(String productId) async {
+    final response = await Supabase.instance.client
+        .from('products')
+        .select('product_id, product_name, product_name_hindi, product_description, amount, documents')
+        .eq('product_id', productId)
+        .single();
+
+    return Map<String, dynamic>.from(response);
+  }
+
+  List<String> _parseDocuments(dynamic value) {
+    if (value is List) {
+      return value.map((item) => item.toString()).where((item) => item.isNotEmpty).toList(growable: false);
+    }
+
+    if (value is String) {
+      final trimmed = value.trim();
+      if (trimmed.isEmpty) {
+        return const [];
+      }
+
+      final normalized = trimmed
+          .replaceAll('[', '')
+          .replaceAll(']', '')
+          .split(',')
+          .map((item) => item.replaceAll('"', '').replaceAll('\'', '').trim())
+          .where((item) => item.isNotEmpty)
+          .toList(growable: false);
+      return normalized;
+    }
+
+    return const [];
+  }
+
+  String _formatAmount(dynamic value) {
+    final text = value?.toString().trim();
+    if (text == null || text.isEmpty) {
+      return '--';
+    }
+
+    final number = num.tryParse(text);
+    if (number == null) {
+      return text;
+    }
+
+    if (number == number.roundToDouble()) {
+      return 'Rs. ${number.toInt()}';
+    }
+
+    return 'Rs. ${number.toStringAsFixed(2)}';
   }
 
   void _showApplyDialog(BuildContext context, ServiceItem service) {
@@ -186,10 +97,29 @@ class ProductDetailsScreen extends StatelessWidget {
         bool isLoading = false;
         bool isPaid = false;
         String? errorMessage;
+        String customerName = '';
+        String phoneNumber = '';
 
         return StatefulBuilder(
           builder: (dialogContext, setState) {
             Future<void> handlePayment() async {
+              final trimmedName = customerName.trim();
+              final trimmedPhone = phoneNumber.trim();
+
+              if (trimmedName.isEmpty) {
+                setState(() {
+                  errorMessage = 'Please enter your name.';
+                });
+                return;
+              }
+
+              if (trimmedPhone.isEmpty) {
+                setState(() {
+                  errorMessage = 'Please enter your phone number.';
+                });
+                return;
+              }
+
               setState(() {
                 isLoading = true;
                 errorMessage = null;
@@ -204,6 +134,8 @@ class ProductDetailsScreen extends StatelessWidget {
                 await Supabase.instance.client.from('orders').insert({
                   'user_id': userId,
                   'product_name': service.title,
+                  'customer_name': trimmedName,
+                  'phone': trimmedPhone,
                   'status': 'in_progress',
                   'transaction_id': _hardcodedTransactionId,
                   'message': 'Payment received. Your application is being processed.',
@@ -314,7 +246,7 @@ class ProductDetailsScreen extends StatelessWidget {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           const Text(
-                            'Application Progress',
+                            'Customer Details',
                             style: TextStyle(
                               color: AppTheme.primaryTextColor,
                               fontSize: 22,
@@ -323,7 +255,7 @@ class ProductDetailsScreen extends StatelessWidget {
                           ),
                           const SizedBox(height: 8),
                           const Text(
-                            'Your application has started. Follow the remaining steps to complete it.',
+                            'Enter your name and phone number to continue with the service application.',
                             style: TextStyle(
                               color: AppTheme.secondaryTextColor,
                               fontSize: 14,
@@ -331,13 +263,49 @@ class ProductDetailsScreen extends StatelessWidget {
                             ),
                           ),
                           const SizedBox(height: 20),
-                          ...List.generate(
-                            _steps.length,
-                            (index) => _StepTile(
-                              title: _steps[index],
-                              stepNumber: index + 1,
-                              isLast: index == _steps.length - 1,
-                              isCompleted: index == 0,
+                          TextField(
+                            enabled: !isLoading,
+                            onChanged: (value) {
+                              customerName = value;
+                            },
+                            textInputAction: TextInputAction.next,
+                            decoration: InputDecoration(
+                              labelText: 'Name',
+                              hintText: 'Enter your full name',
+                              filled: true,
+                              fillColor: const Color(0xFFF6FBFD),
+                              border: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(16),
+                                borderSide: BorderSide.none,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: 14),
+                          TextField(
+                            enabled: !isLoading,
+                            onChanged: (value) {
+                              phoneNumber = value;
+                            },
+                            keyboardType: TextInputType.phone,
+                            textInputAction: TextInputAction.done,
+                            decoration: InputDecoration(
+                              labelText: 'Phone Number',
+                              hintText: 'Enter your phone number',
+                              filled: true,
+                              fillColor: const Color(0xFFF6FBFD),
+                              border: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(16),
+                                borderSide: BorderSide.none,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                          const Text(
+                            'Note: We may call you for the further process.',
+                            style: TextStyle(
+                              color: AppTheme.secondaryTextColor,
+                              fontSize: 13,
+                              height: 1.4,
                             ),
                           ),
                           if (errorMessage != null) ...[
@@ -391,6 +359,243 @@ class ProductDetailsScreen extends StatelessWidget {
           },
         );
       },
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final service = ModalRoute.of(context)!.settings.arguments as ServiceItem;
+
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Product Details'),
+      ),
+      bottomNavigationBar: SafeArea(
+        minimum: const EdgeInsets.fromLTRB(20, 12, 20, 20),
+        child: SizedBox(
+          height: 54,
+          child: ElevatedButton(
+            onPressed: () => _showApplyDialog(context, service),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AppTheme.seedColor,
+              foregroundColor: Colors.white,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(18),
+              ),
+            ),
+            child: const Text(
+              'Apply',
+              style: TextStyle(
+                fontSize: 16,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ),
+        ),
+      ),
+      body: FutureBuilder<Map<String, dynamic>>(
+        future: _productFuture,
+        builder: (context, snapshot) {
+          if (snapshot.connectionState != ConnectionState.done) {
+            return const Center(child: CircularProgressIndicator());
+          }
+
+          if (snapshot.hasError || !snapshot.hasData) {
+            return const Center(
+              child: Padding(
+                padding: EdgeInsets.all(24),
+                child: Text(
+                  'Unable to load product details right now.',
+                  style: TextStyle(
+                    color: AppTheme.secondaryTextColor,
+                    fontSize: 15,
+                  ),
+                  textAlign: TextAlign.center,
+                ),
+              ),
+            );
+          }
+
+          final product = snapshot.data!;
+          final description = (product['product_description'] ?? '')
+              .toString()
+              .trim();
+          final documents = _parseDocuments(product['documents']);
+          final amount = _formatAmount(product['amount']);
+
+          return SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(20),
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(24),
+                    gradient: LinearGradient(
+                      colors: service.colors,
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                    ),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        service.title,
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 24,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        service.description,
+                        style: const TextStyle(
+                          color: Color(0xFFE8F7FC),
+                          fontSize: 14,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 20),
+                const Text(
+                  'Description',
+                  style: TextStyle(
+                    color: AppTheme.primaryTextColor,
+                    fontSize: 20,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                const SizedBox(height: 10),
+                Text(
+                  description.isEmpty
+                      ? 'No product description available.'
+                      : description,
+                  style: const TextStyle(
+                    color: AppTheme.secondaryTextColor,
+                    fontSize: 15,
+                    height: 1.6,
+                  ),
+                ),
+                const SizedBox(height: 24),
+                const Text(
+                  'Fee',
+                  style: TextStyle(
+                    color: AppTheme.primaryTextColor,
+                    fontSize: 20,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(18),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(24),
+                    boxShadow: const [
+                      BoxShadow(
+                        color: AppTheme.cardShadowColor,
+                        blurRadius: 18,
+                        offset: Offset(0, 10),
+                      ),
+                    ],
+                  ),
+                  child: Text(
+                    amount,
+                    style: const TextStyle(
+                      color: AppTheme.primaryTextColor,
+                      fontSize: 18,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 24),
+                const Text(
+                  'Document Required',
+                  style: TextStyle(
+                    color: AppTheme.primaryTextColor,
+                    fontSize: 20,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(18),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(24),
+                    boxShadow: const [
+                      BoxShadow(
+                        color: AppTheme.cardShadowColor,
+                        blurRadius: 18,
+                        offset: Offset(0, 10),
+                      ),
+                    ],
+                  ),
+                  child: documents.isEmpty
+                      ? const Text(
+                          'No documents listed.',
+                          style: TextStyle(
+                            color: AppTheme.secondaryTextColor,
+                            fontSize: 15,
+                          ),
+                        )
+                      : Column(
+                          children: List.generate(
+                            documents.length,
+                            (index) => _DocumentTile(
+                              title: documents[index],
+                              isLast: index == documents.length - 1,
+                            ),
+                          ),
+                        ),
+                ),
+                const SizedBox(height: 24),
+                const Text(
+                  'Process Steps',
+                  style: TextStyle(
+                    color: AppTheme.primaryTextColor,
+                    fontSize: 20,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                const SizedBox(height: 14),
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(18),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(24),
+                    boxShadow: const [
+                      BoxShadow(
+                        color: AppTheme.cardShadowColor,
+                        blurRadius: 18,
+                        offset: Offset(0, 10),
+                      ),
+                    ],
+                  ),
+                  child: Column(
+                    children: List.generate(
+                      _steps.length,
+                      (index) => _StepTile(
+                        title: _steps[index],
+                        stepNumber: index + 1,
+                        isLast: index == _steps.length - 1,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          );
+        },
+      ),
     );
   }
 }
@@ -447,21 +652,14 @@ class _StepTile extends StatelessWidget {
     required this.title,
     required this.stepNumber,
     required this.isLast,
-    this.isCompleted = false,
   });
 
   final String title;
   final int stepNumber;
   final bool isLast;
-  final bool isCompleted;
 
   @override
   Widget build(BuildContext context) {
-    final stepColor =
-        isCompleted ? const Color(0xFF2EAD62) : AppTheme.seedColor;
-    final connectorColor =
-        isCompleted ? const Color(0xFFBEE7CC) : const Color(0xFFD6EAF1);
-
     return IntrinsicHeight(
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -471,38 +669,30 @@ class _StepTile extends StatelessWidget {
               Container(
                 width: 34,
                 height: 34,
-                decoration: BoxDecoration(
+                decoration: const BoxDecoration(
                   shape: BoxShape.circle,
                   gradient: LinearGradient(
-                    colors: isCompleted
-                        ? const [Color(0xFF239D55), Color(0xFF53C87B)]
-                        : const [AppTheme.seedColor, AppTheme.splashLight],
+                    colors: [AppTheme.seedColor, AppTheme.splashLight],
                     begin: Alignment.topLeft,
                     end: Alignment.bottomRight,
                   ),
                 ),
                 alignment: Alignment.center,
-                child: isCompleted
-                    ? const Icon(
-                        Icons.check_rounded,
-                        color: Colors.white,
-                        size: 18,
-                      )
-                    : Text(
-                        '$stepNumber',
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 14,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
+                child: Text(
+                  '$stepNumber',
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 14,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
               ),
               if (!isLast)
                 Expanded(
                   child: Container(
                     width: 2,
                     margin: const EdgeInsets.symmetric(vertical: 6),
-                    color: connectorColor,
+                    color: const Color(0xFFD6EAF1),
                   ),
                 ),
             ],
@@ -513,8 +703,8 @@ class _StepTile extends StatelessWidget {
               padding: EdgeInsets.only(bottom: isLast ? 0 : 18, top: 6),
               child: Text(
                 title,
-                style: TextStyle(
-                  color: isCompleted ? stepColor : AppTheme.primaryTextColor,
+                style: const TextStyle(
+                  color: AppTheme.primaryTextColor,
                   fontSize: 15,
                   fontWeight: FontWeight.w600,
                   height: 1.4,

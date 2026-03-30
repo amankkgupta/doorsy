@@ -9,9 +9,11 @@ import 'package:doorstep/app_constants.dart';
 class AuthViewModel extends ChangeNotifier {
   AuthViewModel() {
     _authSubscription = _supabase.auth.onAuthStateChange.listen((event) {
-      _user = event.session?.user ?? _supabase.auth.currentSession?.user ?? _user;
+      _user = event.session?.user ?? _supabase.auth.currentSession?.user;
       _errorMessage = null;
-      _isInitializing = false;
+      if (_hasCompletedBootstrap) {
+        _isInitializing = false;
+      }
       notifyListeners();
     });
 
@@ -33,6 +35,7 @@ class AuthViewModel extends ChangeNotifier {
   bool _isLoading = false;
   bool _isGoogleInitialized = false;
   bool _isInitializing = true;
+  bool _hasCompletedBootstrap = false;
 
   bool get isLoggedIn => _user != null;
   bool get isLoading => _isLoading;
@@ -41,10 +44,25 @@ class AuthViewModel extends ChangeNotifier {
   User? get user => _user;
 
   Future<void> _bootstrapAuth() async {
-    _user = _supabase.auth.currentSession?.user ?? _supabase.auth.currentUser;
-    await _initializeGoogleSignIn();
-    _isInitializing = false;
-    notifyListeners();
+    try {
+      _user = _supabase.auth.currentSession?.user ?? _supabase.auth.currentUser;
+      await _initializeGoogleSignIn();
+
+      if (_user == null) {
+        final GoogleSignInAccount? googleUser =
+            await _googleSignIn.attemptLightweightAuthentication();
+
+        if (googleUser != null) {
+          await _signInToSupabaseWithGoogleUser(googleUser);
+        }
+      }
+    } catch (e) {
+      debugPrint('Auth bootstrap failed: $e');
+    } finally {
+      _hasCompletedBootstrap = true;
+      _isInitializing = false;
+      notifyListeners();
+    }
   }
 
   Future<void> _ensureUserRecord(User authUser) async {
@@ -86,6 +104,32 @@ class AuthViewModel extends ChangeNotifier {
     }
   }
 
+  Future<void> _signInToSupabaseWithGoogleUser(
+    GoogleSignInAccount googleUser,
+  ) async {
+    final String? idToken = googleUser.authentication.idToken;
+    if (idToken == null || idToken.isEmpty) {
+      throw const AuthException('No Google ID token returned.');
+    }
+
+    final GoogleSignInClientAuthorization authorization =
+        await googleUser.authorizationClient.authorizationForScopes(
+          _googleScopes,
+        ) ??
+        await googleUser.authorizationClient.authorizeScopes(_googleScopes);
+
+    final AuthResponse response = await _supabase.auth.signInWithIdToken(
+      provider: OAuthProvider.google,
+      idToken: idToken,
+      accessToken: authorization.accessToken,
+    );
+
+    _user = response.user ?? _supabase.auth.currentUser;
+    if (_user != null) {
+      await _ensureUserRecord(_user!);
+    }
+  }
+
   Future<void> signInWithGoogle() async {
     if (_isLoading) {
       return;
@@ -110,27 +154,7 @@ class AuthViewModel extends ChangeNotifier {
         scopeHint: _googleScopes,
       );
 
-      final String? idToken = googleUser.authentication.idToken;
-      if (idToken == null || idToken.isEmpty) {
-        throw const AuthException('No Google ID token returned.');
-      }
-
-      final GoogleSignInClientAuthorization authorization =
-          await googleUser.authorizationClient.authorizationForScopes(
-            _googleScopes,
-          ) ??
-          await googleUser.authorizationClient.authorizeScopes(_googleScopes);
-
-      final AuthResponse response = await _supabase.auth.signInWithIdToken(
-        provider: OAuthProvider.google,
-        idToken: idToken,
-        accessToken: authorization.accessToken,
-      );
-
-      _user = response.user ?? _supabase.auth.currentUser;
-      if (_user != null) {
-        await _ensureUserRecord(_user!);
-      }
+      await _signInToSupabaseWithGoogleUser(googleUser);
       _errorMessage = null;
     } on AuthException catch (error) {
       debugPrint('Supabase auth error: $error');

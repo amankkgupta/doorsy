@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import 'package:doorstep/app_routes.dart';
 import 'package:doorstep/app_theme.dart';
 import 'package:doorstep/auth/viewmodels/auth_view_model.dart';
 
@@ -177,11 +178,6 @@ class _SignedOutProfile extends StatelessWidget {
 class _SignedInProfile extends StatelessWidget {
   const _SignedInProfile({required this.authViewModel});
 
-  static const List<({String title, IconData icon})> _topCards = [
-    (title: 'Details', icon: Icons.badge_outlined),
-    (title: 'Documents', icon: Icons.description_outlined),
-  ];
-
   static const List<({String title, IconData icon})> _profileItems = [
     (title: 'Settings', icon: Icons.settings_outlined),
     (title: 'Privacy Policy', icon: Icons.privacy_tip_outlined),
@@ -257,23 +253,13 @@ class _SignedInProfile extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 24),
-          Row(
-            children: _topCards
-                .map(
-                  (item) => Expanded(
-                    child: Padding(
-                      padding: EdgeInsets.only(
-                        right: item.title == _topCards.first.title ? 6 : 0,
-                        left: item.title == _topCards.last.title ? 6 : 0,
-                      ),
-                      child: _ProfileSquareTile(
-                        title: item.title,
-                        icon: item.icon,
-                      ),
-                    ),
-                  ),
-                )
-                .toList(),
+          _ProfileMenuTile(
+            title: 'Documents',
+            icon: Icons.description_outlined,
+            onTap: () => Navigator.pushNamed(
+              context,
+              AppRoutes.documents,
+            ),
           ),
           const SizedBox(height: 16),
           ..._profileItems.map(
@@ -314,69 +300,6 @@ class _SignedInProfile extends StatelessWidget {
             ),
           ],
         ],
-      ),
-    );
-  }
-}
-
-class _ProfileSquareTile extends StatelessWidget {
-  const _ProfileSquareTile({
-    required this.title,
-    required this.icon,
-  });
-
-  final String title;
-  final IconData icon;
-
-  @override
-  Widget build(BuildContext context) {
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        borderRadius: BorderRadius.circular(24),
-        onTap: () {},
-        child: Container(
-          height: 138,
-          padding: const EdgeInsets.all(18),
-          decoration: BoxDecoration(
-            color: const Color(0xFFF8FBFD),
-            borderRadius: BorderRadius.circular(24),
-            border: Border.all(color: const Color(0xFFDCEBF1)),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Container(
-                width: 48,
-                height: 48,
-                decoration: const BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: Color(0xFFDFF1F7),
-                ),
-                child: Icon(
-                  icon,
-                  color: AppTheme.seedColor,
-                  size: 24,
-                ),
-              ),
-              const Spacer(),
-              Text(
-                title,
-                style: const TextStyle(
-                  color: AppTheme.primaryTextColor,
-                  fontSize: 17,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-              const SizedBox(height: 4),
-              const Icon(
-                Icons.arrow_forward_rounded,
-                color: AppTheme.secondaryTextColor,
-                size: 18,
-              ),
-            ],
-          ),
-        ),
       ),
     );
   }
