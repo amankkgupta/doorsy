@@ -9,7 +9,7 @@ class HomeViewModel extends ChangeNotifier {
   }
 
   static const int homeTabIndex = 0;
-  static const int updatesTabIndex = 1;
+  static const int supportTabIndex = 1;
   static const int chatTabIndex = 2;
   static const int ordersTabIndex = 3;
   static const int profileTabIndex = 4;
@@ -25,26 +25,44 @@ class HomeViewModel extends ChangeNotifier {
   bool _isLoadingProducts = false;
   String? _productsError;
   List<ServiceItem> _services = const [];
+  List<ServiceItem> _personalizedServices = const [];
+  String? _loadedProductsForUserId;
+  Future<void> Function()? _ordersRefreshAction;
 
   int get currentIndex => _currentIndex;
   bool get isLoadingProducts => _isLoadingProducts;
   String? get productsError => _productsError;
   List<ServiceItem> get services => List.unmodifiable(_services);
+  List<ServiceItem> get personalizedServices =>
+      List.unmodifiable(_personalizedServices);
 
-  Future<void> loadProducts() async {
+  Future<void> loadProducts([String? userId]) async {
     _isLoadingProducts = true;
     _productsError = null;
     notifyListeners();
 
     try {
-      final response = await Supabase.instance.client
+      final publicResponse = await Supabase.instance.client
           .from('products')
           .select('product_id, product_name, product_name_hindi')
+          .filter('user_id', 'is', null)
           .order('product_id');
 
-      final items = List<Map<String, dynamic>>.from(response);
-      _services = List<ServiceItem>.generate(items.length, (index) {
-        final item = items[index];
+      final personalizedResponse =
+          userId == null || userId.isEmpty
+              ? const <Map<String, dynamic>>[]
+              : List<Map<String, dynamic>>.from(
+                await Supabase.instance.client
+                    .from('products')
+                    .select('product_id, product_name, product_name_hindi')
+                    .eq('user_id', userId)
+                    .order('product_id'),
+              );
+
+      final publicItems = List<Map<String, dynamic>>.from(publicResponse);
+
+      _services = List<ServiceItem>.generate(publicItems.length, (index) {
+        final item = publicItems[index];
         final colors = _serviceGradients[index % _serviceGradients.length];
         return ServiceItem(
           productId: (item['product_id'] ?? '').toString(),
@@ -54,12 +72,45 @@ class HomeViewModel extends ChangeNotifier {
           colors: colors,
         );
       }, growable: false);
+
+      _personalizedServices = List<ServiceItem>.generate(
+        personalizedResponse.length,
+        (index) {
+          final item = personalizedResponse[index];
+          final colors =
+              _serviceGradients[
+                  (publicItems.length + index) % _serviceGradients.length
+              ];
+          return ServiceItem(
+            productId: (item['product_id'] ?? '').toString(),
+            title: (item['product_name'] ?? 'Service').toString(),
+            description: (item['product_name_hindi'] ?? '').toString(),
+            icon: Icons.receipt_long_rounded,
+            colors: colors,
+          );
+        },
+        growable: false,
+      );
+
+      if (_services.isEmpty && _personalizedServices.isEmpty) {
+        _productsError = 'No services available right now.';
+      }
+
+      _loadedProductsForUserId = userId;
     } catch (_) {
       _productsError = 'Unable to load services right now.';
     } finally {
       _isLoadingProducts = false;
       notifyListeners();
     }
+  }
+
+  Future<void> syncProductsForUser(String? userId) async {
+    if (_isLoadingProducts || _loadedProductsForUserId == userId) {
+      return;
+    }
+
+    await loadProducts(userId);
   }
 
   void updateCurrentIndex(int index) {
@@ -69,5 +120,17 @@ class HomeViewModel extends ChangeNotifier {
 
     _currentIndex = index;
     notifyListeners();
+  }
+
+  void requestOrdersRefresh() {
+    _ordersRefreshAction?.call();
+  }
+
+  void registerOrdersRefreshAction(Future<void> Function() action) {
+    _ordersRefreshAction = action;
+  }
+
+  void clearOrdersRefreshAction() {
+    _ordersRefreshAction = null;
   }
 }

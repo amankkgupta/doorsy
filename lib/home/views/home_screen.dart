@@ -5,7 +5,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import 'package:doorstep/app_routes.dart';
 import 'package:doorstep/app_theme.dart';
@@ -24,12 +23,8 @@ class HomeScreen extends StatelessWidget {
       builder: (context, viewModel, _) {
         final pages = [
           HomeTab(viewModel: viewModel),
-          const InfoTab(
-            title: 'Updates',
-            subtitle: 'Latest service updates and announcements will appear here.',
-            icon: Icons.campaign_rounded,
-          ),
           const SupportTab(),
+          const ChatTab(),
           const OrdersTab(),
           const ProfileTab(),
         ];
@@ -49,14 +44,14 @@ class HomeScreen extends StatelessWidget {
                 label: 'Home',
               ),
               NavigationDestination(
-                icon: Icon(Icons.campaign_outlined),
-                selectedIcon: Icon(Icons.campaign_rounded),
-                label: 'Updates',
+                icon: Icon(Icons.error_outline_rounded),
+                selectedIcon: Icon(Icons.error_rounded),
+                label: 'Issues',
               ),
               NavigationDestination(
-                icon: Icon(Icons.support_agent_outlined),
-                selectedIcon: Icon(Icons.support_agent_rounded),
-                label: 'Support',
+                icon: Icon(Icons.chat_bubble_outline_rounded),
+                selectedIcon: Icon(Icons.chat_bubble_rounded),
+                label: 'Chat',
               ),
               NavigationDestination(
                 icon: Icon(Icons.assignment_outlined),
@@ -84,6 +79,15 @@ class HomeTab extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final userId = context.watch<AuthViewModel>().user?.id;
+
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!context.mounted) {
+        return;
+      }
+      viewModel.syncProductsForUser(userId);
+    });
+
     return SafeArea(
       child: ListView(
         padding: const EdgeInsets.fromLTRB(20, 18, 20, 24),
@@ -122,15 +126,6 @@ class HomeTab extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 18),
-          const Text(
-            'Explore Services',
-            style: TextStyle(
-              color: AppTheme.primaryTextColor,
-              fontSize: 22,
-              fontWeight: FontWeight.w700,
-            ),
-          ),
-          const SizedBox(height: 14),
           if (viewModel.isLoadingProducts)
             const Padding(
               padding: EdgeInsets.only(top: 32),
@@ -151,14 +146,39 @@ class HomeTab extends StatelessWidget {
                   ),
                   const SizedBox(height: 14),
                   OutlinedButton(
-                    onPressed: viewModel.loadProducts,
+                    onPressed: () => viewModel.loadProducts(userId),
                     child: const Text('Retry'),
                   ),
                 ],
               ),
             )
-          else
+          else ...[
+            if (viewModel.personalizedServices.isNotEmpty) ...[
+              const Text(
+                'For You',
+                style: TextStyle(
+                  color: AppTheme.primaryTextColor,
+                  fontSize: 22,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              const SizedBox(height: 14),
+              ...viewModel.personalizedServices.map(
+                (service) => ServiceTile(service: service),
+              ),
+              const SizedBox(height: 10),
+            ],
+            const Text(
+              'Explore Services',
+              style: TextStyle(
+                color: AppTheme.primaryTextColor,
+                fontSize: 22,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            const SizedBox(height: 14),
             ...viewModel.services.map((service) => ServiceTile(service: service)),
+          ],
         ],
       ),
     );
@@ -372,9 +392,18 @@ class _SupportTabState extends State<SupportTab> {
   Future<List<Map<String, dynamic>>> _fetchRequirements(String userId) async {
     final response = await Supabase.instance.client
         .from('requirements')
-        .select(
-          'requirement_id, requirement_name, requirement_desc, requirement_type',
-        )
+        .select('''
+          requirement_id,
+          requirement_name,
+          requirement_desc,
+          requirement_type,
+          order_id,
+          orders (
+            order_id,
+            applicant_name,
+            product_name
+          )
+        ''')
         .eq('user_id', userId)
         .or('is_fixed.is.false,is_fixed.is.null')
         .order('requirement_id');
@@ -549,6 +578,7 @@ class _SupportTabState extends State<SupportTab> {
 
       await client.from('documents').insert({
         'user_id': userId,
+        'order_id': requirement['order_id'],
         'document_name': requirementName,
         'document_url': documentUrl,
         'document_text': textValue,
@@ -816,6 +846,7 @@ class _SupportTabState extends State<SupportTab> {
     final authViewModel = context.watch<AuthViewModel>();
     final homeViewModel = context.watch<HomeViewModel>();
     final userId = authViewModel.user?.id;
+    final bottomInset = MediaQuery.of(context).viewInsets.bottom;
 
     if (userId == null || userId.isEmpty) {
       _requirements = const [];
@@ -825,9 +856,9 @@ class _SupportTabState extends State<SupportTab> {
       _isLoading = false;
       _error = null;
       return const InfoTab(
-        title: 'Support',
+        title: 'Issues',
         subtitle: 'Sign in to view and upload pending requirements.',
-        icon: Icons.support_agent_rounded,
+        icon: Icons.error_rounded,
       );
     }
 
@@ -839,11 +870,11 @@ class _SupportTabState extends State<SupportTab> {
     }
 
     final isSupportActive =
-        homeViewModel.currentIndex == HomeViewModel.chatTabIndex;
+        homeViewModel.currentIndex == HomeViewModel.supportTabIndex;
     final shouldLoad =
         isSupportActive &&
         !_hasAutoLoaded &&
-        _lastIndex != HomeViewModel.chatTabIndex;
+        _lastIndex != HomeViewModel.supportTabIndex;
 
     if (shouldLoad) {
       _hasAutoLoaded = true;
@@ -851,39 +882,20 @@ class _SupportTabState extends State<SupportTab> {
     }
     _lastIndex = homeViewModel.currentIndex;
 
-    if (_isLoading && _requirements.isEmpty) {
-      return const Center(child: CircularProgressIndicator());
-    }
-
-    if (_error != null && _requirements.isEmpty) {
-      return const Center(
-        child: Padding(
-          padding: EdgeInsets.all(24),
-          child: Text(
-            'Unable to load support requirements right now.',
-            style: TextStyle(
-              color: AppTheme.secondaryTextColor,
-              fontSize: 15,
-            ),
-            textAlign: TextAlign.center,
-          ),
-        ),
-      );
-    }
-
     return SafeArea(
-      child: ListView.builder(
-        padding: const EdgeInsets.fromLTRB(20, 18, 20, 24),
-        itemCount: _requirements.length + 1,
-        itemBuilder: (context, index) {
-          if (index == 0) {
-            return Padding(
+      child: AnimatedPadding(
+        duration: const Duration(milliseconds: 180),
+        curve: Curves.easeOut,
+        padding: EdgeInsets.fromLTRB(20, 18, 20, 20 + bottomInset),
+        child: Column(
+          children: [
+            Padding(
               padding: const EdgeInsets.only(bottom: 16),
               child: Row(
                 children: [
                   const Expanded(
                     child: Text(
-                      'Support',
+                      'Issues',
                       style: TextStyle(
                         color: AppTheme.primaryTextColor,
                         fontSize: 24,
@@ -897,19 +909,82 @@ class _SupportTabState extends State<SupportTab> {
                       Icons.refresh_rounded,
                       color: AppTheme.seedColor,
                     ),
-                    tooltip: 'Refresh support',
+                    tooltip: 'Refresh issues',
                   ),
                 ],
               ),
-            );
-          }
+            ),
+            Expanded(
+              child: _requirements.isEmpty
+                  ? _SupportStateView(
+                      isLoading: _isLoading,
+                      hasError: _error != null,
+                    )
+                  : ListView.builder(
+                      padding: EdgeInsets.zero,
+                      itemCount: _requirements.length,
+                      itemBuilder: (context, index) {
+                        final requirement = _requirements[index];
+                        return _RequirementTile(
+                          requirement: requirement,
+                          onAction: () => _showRequirementDialog(
+                            context,
+                            userId,
+                            requirement,
+                          ),
+                        );
+                      },
+                    ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
 
-          final requirement = _requirements[index - 1];
-          return _RequirementTile(
-            requirement: requirement,
-            onAction: () => _showRequirementDialog(context, userId, requirement),
-          );
-        },
+class _SupportStateView extends StatelessWidget {
+  const _SupportStateView({
+    required this.isLoading,
+    required this.hasError,
+  });
+
+  final bool isLoading;
+  final bool hasError;
+
+  @override
+  Widget build(BuildContext context) {
+    if (isLoading) {
+      return const Center(child: CircularProgressIndicator());
+    }
+
+    if (hasError) {
+      return const Center(
+        child: Padding(
+          padding: EdgeInsets.all(24),
+          child: Text(
+            'Unable to load requirements right now.',
+            style: TextStyle(
+              color: AppTheme.secondaryTextColor,
+              fontSize: 15,
+            ),
+            textAlign: TextAlign.center,
+          ),
+        ),
+      );
+    }
+
+    return const Center(
+      child: Padding(
+        padding: EdgeInsets.all(24),
+        child: Text(
+          'No pending requirements at the moment.',
+          style: TextStyle(
+            color: AppTheme.secondaryTextColor,
+            fontSize: 15,
+          ),
+          textAlign: TextAlign.center,
+        ),
       ),
     );
   }
@@ -926,8 +1001,13 @@ class _RequirementTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final order = requirement['orders'] as Map<String, dynamic>?;
     final requirementName =
         (requirement['requirement_name'] ?? 'Requirement').toString();
+    final productName =
+        (order?['product_name'] ?? 'Unknown Product').toString();
+    final applicantName =
+        (order?['applicant_name'] ?? 'Unknown Applicant').toString();
     final requirementDesc =
         (requirement['requirement_desc'] ?? 'No description available.')
             .toString();
@@ -995,6 +1075,24 @@ class _RequirementTile extends StatelessWidget {
           ),
           const SizedBox(height: 10),
           Text(
+            productName,
+            style: const TextStyle(
+              color: AppTheme.primaryTextColor,
+              fontSize: 15,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            applicantName,
+            style: const TextStyle(
+              color: AppTheme.secondaryTextColor,
+              fontSize: 13,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+          const SizedBox(height: 10),
+          Text(
             requirementDesc,
             style: const TextStyle(
               color: AppTheme.secondaryTextColor,
@@ -1003,6 +1101,519 @@ class _RequirementTile extends StatelessWidget {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+class ChatTab extends StatefulWidget {
+  const ChatTab({super.key});
+
+  @override
+  State<ChatTab> createState() => _ChatTabState();
+}
+
+class _ChatTabState extends State<ChatTab> {
+  static const int _pageSize = 10;
+
+  final TextEditingController _messageController = TextEditingController();
+  final ScrollController _scrollController = ScrollController();
+  final List<Map<String, dynamic>> _messages = [];
+  String? _lastUserId;
+  int? _lastIndex;
+  bool _hasLoadedInSession = false;
+  bool _isLoading = false;
+  bool _isLoadingMore = false;
+  bool _isSending = false;
+  bool _hasMoreMessages = true;
+  Object? _error;
+
+  Future<List<Map<String, dynamic>>> _fetchMessages(
+    String userId, {
+    required int from,
+    required int to,
+  }) async {
+    try {
+      final response = await Supabase.instance.client
+          .from('chats')
+          .select('message_id, message, sender_id, receiver_id, created_at')
+          .or('sender_id.eq.$userId,receiver_id.eq.$userId')
+          .order('created_at', ascending: false)
+          .range(from, to);
+
+      return List<Map<String, dynamic>>.from(response).reversed.toList();
+    } catch (error) {
+      print(error);
+      rethrow;
+    }
+  }
+
+  Future<void> _loadMessages(String userId, {bool reset = false}) async {
+    if ((_isLoading || _isLoadingMore) && !reset) {
+      return;
+    }
+
+    if (reset) {
+      setState(() {
+        _isLoading = true;
+        _isLoadingMore = false;
+        _error = null;
+        _hasMoreMessages = true;
+        _messages.clear();
+      });
+    } else {
+      if (!_hasMoreMessages) {
+        return;
+      }
+      setState(() {
+        _isLoadingMore = true;
+        _error = null;
+      });
+    }
+
+    try {
+      final from = _messages.length;
+      final to = from + _pageSize - 1;
+      final items = await _fetchMessages(
+        userId,
+        from: from,
+        to: to,
+      );
+      if (!mounted) {
+        return;
+      }
+
+      setState(() {
+        if (reset) {
+          _messages
+            ..clear()
+            ..addAll(items);
+        } else {
+          _messages.insertAll(0, items);
+        }
+        _hasMoreMessages = items.length == _pageSize;
+      });
+    } catch (error) {
+      if (!mounted) {
+        return;
+      }
+      setState(() {
+        _error = error;
+      });
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isLoading = false;
+          _isLoadingMore = false;
+        });
+      }
+    }
+  }
+
+  void _scheduleLoad(String userId) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) {
+        return;
+      }
+      _loadMessages(userId, reset: true);
+    });
+  }
+
+  Future<void> _sendMessage(String userId) async {
+    final message = _messageController.text.trim();
+    if (message.isEmpty || _isSending) {
+      return;
+    }
+
+    setState(() {
+      _isSending = true;
+    });
+
+    try {
+      await Supabase.instance.client.from('chats').insert({
+        'sender_id': userId,
+        'message': message,
+      });
+
+      if (!mounted) {
+        return;
+      }
+
+      _messageController.clear();
+      setState(() {
+        _messages.add({
+          'message_id': 'local_${DateTime.now().millisecondsSinceEpoch}',
+          'message': message,
+          'sender_id': userId,
+          'receiver_id': null,
+          'created_at': DateTime.now().toIso8601String(),
+        });
+      });
+      _scrollToBottom();
+    } catch (error) {
+      print(error);
+      if (!mounted) {
+        return;
+      }
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Unable to send message'),
+          duration: Duration(seconds: 1),
+        ),
+      );
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isSending = false;
+        });
+      }
+    }
+  }
+
+  @override
+  void dispose() {
+    _messageController.dispose();
+    _scrollController.dispose();
+    super.dispose();
+  }
+
+  void _scrollToBottom() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_scrollController.hasClients) {
+        return;
+      }
+
+      _scrollController.animateTo(
+        _scrollController.position.maxScrollExtent,
+        duration: const Duration(milliseconds: 220),
+        curve: Curves.easeOut,
+      );
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final authViewModel = context.watch<AuthViewModel>();
+    final homeViewModel = context.watch<HomeViewModel>();
+    final userId = authViewModel.user?.id;
+    final bottomInset = MediaQuery.of(context).viewInsets.bottom;
+
+    if (userId == null || userId.isEmpty) {
+      _messages.clear();
+      _lastUserId = null;
+      _lastIndex = homeViewModel.currentIndex;
+      _hasLoadedInSession = false;
+      _isLoading = false;
+      _isLoadingMore = false;
+      _isSending = false;
+      _hasMoreMessages = true;
+      _error = null;
+      return const InfoTab(
+        title: 'Chat',
+        subtitle: 'Sign in to view and send messages.',
+        icon: Icons.chat_bubble_rounded,
+      );
+    }
+
+    if (_lastUserId != userId) {
+      _messages.clear();
+      _error = null;
+      _hasLoadedInSession = false;
+      _hasMoreMessages = true;
+      _lastUserId = userId;
+    }
+
+    final isChatActive =
+        homeViewModel.currentIndex == HomeViewModel.chatTabIndex;
+    final shouldLoad =
+        isChatActive &&
+        !_hasLoadedInSession &&
+        _lastIndex != HomeViewModel.chatTabIndex;
+
+    if (shouldLoad) {
+      _hasLoadedInSession = true;
+      _scheduleLoad(userId);
+    }
+    _lastIndex = homeViewModel.currentIndex;
+
+    return SafeArea(
+      child: AnimatedPadding(
+        duration: const Duration(milliseconds: 180),
+        curve: Curves.easeOut,
+        padding: EdgeInsets.fromLTRB(20, 18, 20, 20 + bottomInset),
+        child: Column(
+          children: [
+            Padding(
+              padding: const EdgeInsets.only(bottom: 16),
+              child: Row(
+                children: [
+                  const Expanded(
+                    child: Text(
+                      'Chat',
+                      style: TextStyle(
+                        color: AppTheme.primaryTextColor,
+                        fontSize: 24,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                  IconButton(
+                    onPressed: _isLoading ? null : () => _loadMessages(userId, reset: true),
+                    icon: const Icon(
+                      Icons.refresh_rounded,
+                      color: AppTheme.seedColor,
+                    ),
+                    tooltip: 'Refresh chat',
+                  ),
+                ],
+              ),
+            ),
+            Container(
+              width: double.infinity,
+              margin: const EdgeInsets.only(bottom: 16),
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.zero,
+                boxShadow: const [
+                  BoxShadow(
+                    color: AppTheme.cardShadowColor,
+                    blurRadius: 16,
+                    offset: Offset(0, 8),
+                  ),
+                ],
+              ),
+              child: Row(
+                children: [
+                  Container(
+                    width: 52,
+                    height: 52,
+                    decoration: const BoxDecoration(
+                      shape: BoxShape.circle,
+                      gradient: LinearGradient(
+                        colors: [AppTheme.seedColor, Color(0xFF63A8DA)],
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
+                      ),
+                    ),
+                    child: const Icon(
+                      Icons.support_agent_rounded,
+                      color: Colors.white,
+                      size: 28,
+                    ),
+                  ),
+                  const SizedBox(width: 14),
+                  const Expanded(
+                    child: Text(
+                      'Cybercafe Specialist',
+                      style: TextStyle(
+                        color: AppTheme.primaryTextColor,
+                        fontSize: 17,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            Expanded(
+              child: _messages.isEmpty
+                  ? _ChatStateView(
+                      isLoading: _isLoading,
+                      hasError: _error != null,
+                    )
+                  : ListView.builder(
+                      controller: _scrollController,
+                      padding: const EdgeInsets.only(top: 4, bottom: 12),
+                      itemCount: _messages.length + (_hasMoreMessages ? 1 : 0),
+                      itemBuilder: (context, index) {
+                        if (_hasMoreMessages && index == 0) {
+                          return Padding(
+                            padding: const EdgeInsets.only(bottom: 12),
+                            child: Center(
+                              child: TextButton(
+                                onPressed: _isLoadingMore
+                                    ? null
+                                    : () => _loadMessages(userId),
+                                child: _isLoadingMore
+                                    ? const SizedBox(
+                                        width: 18,
+                                        height: 18,
+                                        child: CircularProgressIndicator(
+                                          strokeWidth: 2,
+                                        ),
+                                      )
+                                    : const Text(
+                                        'Load more',
+                                        style: TextStyle(
+                                          fontWeight: FontWeight.w700,
+                                        ),
+                                      ),
+                              ),
+                            ),
+                          );
+                        }
+
+                        final messageIndex =
+                            _hasMoreMessages ? index - 1 : index;
+                        final message = _messages[messageIndex];
+                        final isReceived =
+                            (message['receiver_id'] ?? '').toString() == userId;
+                        return _ChatBubble(
+                          message: (message['message'] ?? '').toString(),
+                          isReceived: isReceived,
+                        );
+                      },
+                    ),
+            ),
+            const SizedBox(height: 12),
+            Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(22),
+                boxShadow: const [
+                  BoxShadow(
+                    color: AppTheme.cardShadowColor,
+                    blurRadius: 16,
+                    offset: Offset(0, 8),
+                  ),
+                ],
+              ),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: TextField(
+                      controller: _messageController,
+                      minLines: 1,
+                      maxLines: 4,
+                      decoration: const InputDecoration(
+                        hintText: 'Type a message',
+                        border: InputBorder.none,
+                        isCollapsed: true,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  SizedBox(
+                    height: 42,
+                    child: ElevatedButton(
+                      onPressed: _isSending ? null : () => _sendMessage(userId),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: AppTheme.seedColor,
+                        foregroundColor: Colors.white,
+                        elevation: 0,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                      ),
+                      child: _isSending
+                          ? const SizedBox(
+                              width: 18,
+                              height: 18,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                                color: Colors.white,
+                              ),
+                            )
+                          : const Text(
+                              'Send',
+                              style: TextStyle(fontWeight: FontWeight.w700),
+                            ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _ChatStateView extends StatelessWidget {
+  const _ChatStateView({
+    required this.isLoading,
+    required this.hasError,
+  });
+
+  final bool isLoading;
+  final bool hasError;
+
+  @override
+  Widget build(BuildContext context) {
+    if (isLoading) {
+      return const Center(child: CircularProgressIndicator());
+    }
+
+    if (hasError) {
+      return const Center(
+        child: Padding(
+          padding: EdgeInsets.all(24),
+          child: Text(
+            'Unable to load chat right now.',
+            style: TextStyle(
+              color: AppTheme.secondaryTextColor,
+              fontSize: 15,
+            ),
+            textAlign: TextAlign.center,
+          ),
+        ),
+      );
+    }
+
+    return const Center(
+      child: Padding(
+        padding: EdgeInsets.all(24),
+        child: Text(
+          'No messages yet.',
+          style: TextStyle(
+            color: AppTheme.secondaryTextColor,
+            fontSize: 15,
+          ),
+          textAlign: TextAlign.center,
+        ),
+      ),
+    );
+  }
+}
+
+class _ChatBubble extends StatelessWidget {
+  const _ChatBubble({
+    required this.message,
+    required this.isReceived,
+  });
+
+  final String message;
+  final bool isReceived;
+
+  @override
+  Widget build(BuildContext context) {
+    return Align(
+      alignment: isReceived ? Alignment.centerLeft : Alignment.centerRight,
+      child: Container(
+        margin: const EdgeInsets.only(bottom: 12),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+        constraints: const BoxConstraints(maxWidth: 280),
+        decoration: BoxDecoration(
+          color: isReceived ? const Color(0xFFEAF4F8) : AppTheme.seedColor,
+          borderRadius: BorderRadius.only(
+            topLeft: const Radius.circular(18),
+            topRight: const Radius.circular(18),
+            bottomLeft: Radius.circular(isReceived ? 4 : 18),
+            bottomRight: Radius.circular(isReceived ? 18 : 4),
+          ),
+        ),
+        child: Text(
+          message,
+          style: TextStyle(
+            color: isReceived ? AppTheme.primaryTextColor : Colors.white,
+            fontSize: 14,
+            fontWeight: FontWeight.w600,
+            height: 1.4,
+          ),
+        ),
       ),
     );
   }
@@ -1034,7 +1645,7 @@ class _OrdersTabState extends State<OrdersTab> {
     final response = await Supabase.instance.client
         .from('orders')
         .select(
-          'order_id, product_name, created_at, status, message, first_document_url, first_document_name, second_document_url, second_document_name',
+          'order_id, product_name, applicant_name, status, created_at, message',
         )
         .eq('user_id', userId)
         .range(from, to)
@@ -1124,6 +1735,14 @@ class _OrdersTabState extends State<OrdersTab> {
     final homeViewModel = context.watch<HomeViewModel>();
     final userId = authViewModel.user?.id;
 
+    homeViewModel.registerOrdersRefreshAction(() async {
+      final currentUserId = authViewModel.user?.id;
+      if (currentUserId == null || currentUserId.isEmpty || !mounted) {
+        return;
+      }
+      await _loadOrders(currentUserId, reset: true);
+    });
+
     if (userId == null || userId.isEmpty) {
       _orders.clear();
       _lastUserId = null;
@@ -1132,6 +1751,7 @@ class _OrdersTabState extends State<OrdersTab> {
       _isInitialLoading = false;
       _isLoadingMore = false;
       _error = null;
+      homeViewModel.clearOrdersRefreshAction();
       return const InfoTab(
         title: 'Orders',
         subtitle: 'Sign in to view your applications and service orders.',
@@ -1272,6 +1892,12 @@ class _OrdersTabState extends State<OrdersTab> {
       ),
     );
   }
+
+  @override
+  void dispose() {
+    context.read<HomeViewModel>().clearOrdersRefreshAction();
+    super.dispose();
+  }
 }
 
 class _OrderTile extends StatelessWidget {
@@ -1288,6 +1914,7 @@ class _OrderTile extends StatelessWidget {
       case 'refunded':
         return const Color(0xFF9C6ADE);
       case 'in progress':
+      case 'in_progress':
         return const Color(0xFFE39A22);
       case 'applied':
       default:
@@ -1326,187 +1953,115 @@ class _OrderTile extends StatelessWidget {
     return '${local.day} $month ${local.year}, $hour:$minute $period';
   }
 
-  String? _normalizedUrl(dynamic value) {
-    final text = value?.toString().trim();
-    if (text == null || text.isEmpty) {
-      return null;
-    }
-    return text;
-  }
-
   @override
   Widget build(BuildContext context) {
     final productName = (order['product_name'] ?? 'Unknown Product').toString();
-    final orderId = (order['order_id'] ?? '--').toString();
-    final createdAt = _formatDate(order['created_at']);
+    final orderId = (order['order_id'] ?? '').toString();
+    final applicantName =
+        (order['applicant_name'] ?? 'Unknown Applicant').toString();
     final status = (order['status'] ?? 'Applied').toString();
+    final createdAt = _formatDate(order['created_at']);
     final message = (order['message'] ?? 'No message available').toString();
     final statusColor = _statusColor(status);
     final hasErrorMessage = message.contains('!');
-    final firstDocumentUrl = _normalizedUrl(order['first_document_url']);
-    final secondDocumentUrl = _normalizedUrl(order['second_document_url']);
-    final firstDocumentName =
-        (order['first_document_name'] ?? 'First Document').toString();
-    final secondDocumentName =
-        (order['second_document_name'] ?? 'Second Document').toString();
+    final openDetails = orderId.isEmpty
+        ? null
+        : () => Navigator.pushNamed(
+              context,
+              AppRoutes.orderDetails,
+              arguments: orderId,
+            );
 
-    return Container(
-      margin: const EdgeInsets.only(bottom: 14),
-      padding: const EdgeInsets.all(18),
-      decoration: BoxDecoration(
-        color: Colors.white,
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
         borderRadius: BorderRadius.circular(24),
-        border: hasErrorMessage
-            ? Border.all(
-                color: const Color(0xFFD24B4B),
-                width: 1.4,
-              )
-            : null,
-        boxShadow: const [
-          BoxShadow(
-            color: AppTheme.cardShadowColor,
-            blurRadius: 18,
-            offset: Offset(0, 10),
+        onTap: openDetails,
+        child: Container(
+          margin: const EdgeInsets.only(bottom: 14),
+          padding: const EdgeInsets.all(18),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(24),
+            border: hasErrorMessage
+                ? Border.all(
+                    color: const Color(0xFFD24B4B),
+                    width: 1.4,
+                  )
+                : null,
+            boxShadow: const [
+              BoxShadow(
+                color: AppTheme.cardShadowColor,
+                blurRadius: 18,
+                offset: Offset(0, 10),
+              ),
+            ],
           ),
-        ],
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
+          child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Expanded(
-                child: Text(
-                  productName,
-                  style: const TextStyle(
-                    color: AppTheme.primaryTextColor,
-                    fontSize: 18,
-                    fontWeight: FontWeight.w700,
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(
+                    child: Text(
+                      productName,
+                      style: const TextStyle(
+                        color: AppTheme.primaryTextColor,
+                        fontSize: 18,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
                   ),
-                ),
+                  const SizedBox(width: 12),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+                    decoration: BoxDecoration(
+                      color: statusColor.withValues(alpha: 0.12),
+                      borderRadius: BorderRadius.circular(999),
+                    ),
+                    child: Text(
+                      status,
+                      style: TextStyle(
+                        color: statusColor,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                ],
               ),
-              const SizedBox(width: 12),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
-                decoration: BoxDecoration(
-                  color: statusColor.withValues(alpha: 0.12),
-                  borderRadius: BorderRadius.circular(999),
-                ),
-                child: Text(
-                  status,
-                  style: TextStyle(
-                    color: statusColor,
-                    fontSize: 12,
-                    fontWeight: FontWeight.w700,
+              const SizedBox(height: 14),
+              _OrderDetailRow(label: 'Applicant', value: applicantName),
+              const SizedBox(height: 8),
+              _OrderDetailRow(label: 'Created At', value: createdAt),
+              const SizedBox(height: 8),
+              _OrderDetailRow(
+                label: 'Message',
+                value: message,
+                highlight: hasErrorMessage,
+              ),
+              const SizedBox(height: 12),
+              Center(
+                child: TextButton(
+                  onPressed: openDetails,
+                  style: TextButton.styleFrom(
+                    foregroundColor: AppTheme.seedColor,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 8,
+                    ),
+                  ),
+                  child: const Text(
+                    'View Details',
+                    style: TextStyle(fontWeight: FontWeight.w700),
                   ),
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 14),
-          _OrderIdRow(orderId: orderId),
-          const SizedBox(height: 8),
-          _OrderDetailRow(label: 'Created At', value: createdAt),
-          const SizedBox(height: 8),
-          _OrderDetailRow(
-            label: 'Message',
-            value: message,
-            highlight: hasErrorMessage,
-          ),
-          if (firstDocumentUrl != null) ...[
-            const SizedBox(height: 8),
-            _OrderDocumentRow(
-              name: firstDocumentName,
-              url: firstDocumentUrl,
-            ),
-          ],
-          if (secondDocumentUrl != null) ...[
-            const SizedBox(height: 8),
-            _OrderDocumentRow(
-              name: secondDocumentName,
-              url: secondDocumentUrl,
-            ),
-          ],
-        ],
+        ),
       ),
-    );
-  }
-}
-
-class _OrderIdRow extends StatelessWidget {
-  const _OrderIdRow({required this.orderId});
-
-  final String orderId;
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.center,
-      children: [
-        const SizedBox(
-          width: 104,
-          child: Text(
-            'Order ID',
-            style: TextStyle(
-              color: AppTheme.secondaryTextColor,
-              fontSize: 13,
-              fontWeight: FontWeight.w600,
-            ),
-          ),
-        ),
-        const SizedBox(width: 12),
-        Expanded(
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-            decoration: BoxDecoration(
-              color: const Color(0xFFF7FBFD),
-              borderRadius: BorderRadius.circular(14),
-              border: Border.all(color: const Color(0xFFDCEBF1)),
-            ),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    orderId,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      color: AppTheme.primaryTextColor,
-                      fontSize: 14,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                InkWell(
-                  borderRadius: BorderRadius.circular(10),
-                  onTap: () async {
-                    await Clipboard.setData(ClipboardData(text: orderId));
-                    if (!context.mounted) {
-                      return;
-                    }
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(
-                        content: Text('Order ID copied'),
-                        duration: Duration(seconds: 1),
-                      ),
-                    );
-                  },
-                  child: const Padding(
-                    padding: EdgeInsets.all(2),
-                    child: Icon(
-                      Icons.copy_rounded,
-                      size: 18,
-                      color: AppTheme.seedColor,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ],
     );
   }
 }
@@ -1553,78 +2108,6 @@ class _OrderDetailRow extends StatelessWidget {
           ),
         ),
       ],
-    );
-  }
-}
-
-class _OrderDocumentRow extends StatelessWidget {
-  const _OrderDocumentRow({
-    required this.name,
-    required this.url,
-  });
-
-  final String name;
-  final String url;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-      decoration: BoxDecoration(
-        color: const Color(0xFFF7FBFD),
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: const Color(0xFFDCEBF1)),
-      ),
-      child: Row(
-        children: [
-          Expanded(
-            child: Text(
-              name,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
-                color: AppTheme.primaryTextColor,
-                fontSize: 14,
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-          ),
-          const SizedBox(width: 8),
-          InkWell(
-            borderRadius: BorderRadius.circular(10),
-            onTap: () async {
-              final uri = Uri.tryParse(url);
-              if (uri == null) {
-                return;
-              }
-
-              final launched = await launchUrl(
-                uri,
-                mode: LaunchMode.externalApplication,
-              );
-              if (launched || !context.mounted) {
-                return;
-              }
-
-              ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(
-                  content: Text('Unable to open document'),
-                  duration: Duration(seconds: 1),
-                ),
-              );
-            },
-            child: const Padding(
-              padding: EdgeInsets.all(2),
-              child: Icon(
-                Icons.download_rounded,
-                size: 20,
-                color: AppTheme.seedColor,
-              ),
-            ),
-          ),
-        ],
-      ),
     );
   }
 }

@@ -99,6 +99,8 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
         String? errorMessage;
         String customerName = '';
         String phoneNumber = '';
+        String supportPhoneNumber = '';
+        bool isMine = true;
 
         return StatefulBuilder(
           builder: (dialogContext, setState) {
@@ -120,6 +122,14 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
                 return;
               }
 
+              final trimmedSupportPhone = supportPhoneNumber.trim();
+              if (!isMine && trimmedSupportPhone.isEmpty) {
+                setState(() {
+                  errorMessage = 'Please enter the support number.';
+                });
+                return;
+              }
+
               setState(() {
                 isLoading = true;
                 errorMessage = null;
@@ -133,13 +143,22 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
 
                 await Supabase.instance.client.from('orders').insert({
                   'user_id': userId,
+                  'agent_id': isMine ? null : userId,
                   'product_name': service.title,
-                  'customer_name': trimmedName,
+                  'applicant_name': trimmedName,
                   'phone': trimmedPhone,
+                  'is_others': !isMine,
+                  'support_phone': isMine ? null : trimmedSupportPhone,
                   'status': 'in_progress',
                   'transaction_id': _hardcodedTransactionId,
                   'message': 'Payment received. Your application is being processed.',
                 });
+
+                if (!dialogContext.mounted) {
+                  return;
+                }
+
+                dialogContext.read<HomeViewModel>().requestOrdersRefresh();
 
                 setState(() {
                   isPaid = true;
@@ -246,7 +265,7 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           const Text(
-                            'Customer Details',
+                            'Applicant Details',
                             style: TextStyle(
                               color: AppTheme.primaryTextColor,
                               fontSize: 22,
@@ -255,7 +274,7 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
                           ),
                           const SizedBox(height: 8),
                           const Text(
-                            'Enter your name and phone number to continue with the service application.',
+                            'Please fill details of the person you are apply for.',
                             style: TextStyle(
                               color: AppTheme.secondaryTextColor,
                               fontSize: 14,
@@ -263,6 +282,47 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
                             ),
                           ),
                           const SizedBox(height: 20),
+                          const Text(
+                            'Apply for',
+                            style: TextStyle(
+                              color: AppTheme.primaryTextColor,
+                              fontSize: 15,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                          RadioGroup<bool>(
+                            groupValue: isMine,
+                            onChanged: (value) {
+                              if (isLoading || value == null) {
+                                return;
+                              }
+                              setState(() {
+                                isMine = value;
+                              });
+                            },
+                            child: Row(
+                              children: const [
+                                Expanded(
+                                  child: RadioListTile<bool>(
+                                    value: true,
+                                    contentPadding: EdgeInsets.zero,
+                                    dense: true,
+                                    title: Text('Me'),
+                                  ),
+                                ),
+                                Expanded(
+                                  child: RadioListTile<bool>(
+                                    value: false,
+                                    contentPadding: EdgeInsets.zero,
+                                    dense: true,
+                                    title: Text('Other'),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(height: 6),
                           TextField(
                             enabled: !isLoading,
                             onChanged: (value) {
@@ -299,15 +359,56 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
                               ),
                             ),
                           ),
-                          const SizedBox(height: 8),
-                          const Text(
-                            'Note: We may call you for the further process.',
-                            style: TextStyle(
-                              color: AppTheme.secondaryTextColor,
-                              fontSize: 13,
-                              height: 1.4,
+                          if (isMine) ...[
+                            const SizedBox(height: 8),
+                            const Text(
+                              'Note: We may call you for the further process.',
+                              style: TextStyle(
+                                color: AppTheme.secondaryTextColor,
+                                fontSize: 13,
+                                height: 1.4,
+                              ),
                             ),
-                          ),
+                          ],
+                          if (!isMine) ...[
+                            const SizedBox(height: 22),
+                            const Text(
+                              'Support Number',
+                              style: TextStyle(
+                                color: AppTheme.primaryTextColor,
+                                fontSize: 15,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                            const SizedBox(height: 10),
+                            TextField(
+                              enabled: !isLoading,
+                              onChanged: (value) {
+                                supportPhoneNumber = value;
+                              },
+                              keyboardType: TextInputType.phone,
+                              textInputAction: TextInputAction.done,
+                              decoration: InputDecoration(
+                                labelText: 'Support Number',
+                                hintText: 'Enter support phone number',
+                                filled: true,
+                                fillColor: const Color(0xFFF6FBFD),
+                                border: OutlineInputBorder(
+                                  borderRadius: BorderRadius.circular(16),
+                                  borderSide: BorderSide.none,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(height: 8),
+                            const Text(
+                              'Note: This is only for support and contact. We may call on this number for the further process.',
+                              style: TextStyle(
+                                color: AppTheme.secondaryTextColor,
+                                fontSize: 13,
+                                height: 1.4,
+                              ),
+                            ),
+                          ],
                           if (errorMessage != null) ...[
                             const SizedBox(height: 12),
                             Text(

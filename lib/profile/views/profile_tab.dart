@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import 'package:doorstep/app_routes.dart';
 import 'package:doorstep/app_theme.dart';
@@ -179,7 +180,6 @@ class _SignedInProfile extends StatelessWidget {
   const _SignedInProfile({required this.authViewModel});
 
   static const List<({String title, IconData icon})> _profileItems = [
-    (title: 'Settings', icon: Icons.settings_outlined),
     (title: 'Privacy Policy', icon: Icons.privacy_tip_outlined),
     (title: 'Terms & Conditions', icon: Icons.gavel_outlined),
   ];
@@ -271,6 +271,10 @@ class _SignedInProfile extends StatelessWidget {
               ),
             ),
           ),
+          const Padding(
+            padding: EdgeInsets.only(bottom: 12),
+            child: _ProfileHelpActions(),
+          ),
           _ProfileMenuTile(
             title: 'Sign Out',
             icon: Icons.logout_rounded,
@@ -301,6 +305,80 @@ class _SignedInProfile extends StatelessWidget {
           ],
         ],
       ),
+    );
+  }
+}
+
+class _ProfileHelpActions extends StatelessWidget {
+  const _ProfileHelpActions();
+
+  static const _supportEmail = 'support@devhoppers.com';
+  static const _whatsAppMessage = 'Hello Devhoppers support';
+
+  Future<void> _openEmail(BuildContext context) async {
+    final uri = Uri(
+      scheme: 'mailto',
+      path: _supportEmail,
+      queryParameters: const {'subject': 'Support Request'},
+    );
+
+    final launched = await launchUrl(uri);
+    if (launched || !context.mounted) {
+      return;
+    }
+
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text('Unable to open email app'),
+        duration: Duration(seconds: 1),
+      ),
+    );
+  }
+
+  Future<void> _openWhatsApp(BuildContext context) async {
+    final primaryUri = Uri.parse(
+      'whatsapp://send?text=${Uri.encodeComponent(_whatsAppMessage)}',
+    );
+    final launchedPrimary = await launchUrl(primaryUri);
+    if (launchedPrimary || !context.mounted) {
+      return;
+    }
+
+    final fallbackUri = Uri.parse(
+      'https://wa.me/?text=${Uri.encodeComponent(_whatsAppMessage)}',
+    );
+    final launchedFallback = await launchUrl(
+      fallbackUri,
+      mode: LaunchMode.externalApplication,
+    );
+    if (launchedFallback || !context.mounted) {
+      return;
+    }
+
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text('Unable to open WhatsApp'),
+        duration: Duration(seconds: 1),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      children: [
+        _ProfileMenuTile(
+          title: 'support@devhoppers.com',
+          icon: Icons.mail_outline_rounded,
+          onTap: () => _openEmail(context),
+        ),
+        const SizedBox(height: 12),
+        _ProfileMenuTile(
+          title: 'Connect on WhatsApp',
+          icon: Icons.support_agent_rounded,
+          onTap: () => _openWhatsApp(context),
+        ),
+      ],
     );
   }
 }
