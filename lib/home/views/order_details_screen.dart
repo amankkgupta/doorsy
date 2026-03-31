@@ -112,6 +112,17 @@ class _OrderDetailsScreenState extends State<OrderDetailsScreen> {
   }
 
   Future<void> _downloadDocument(String url, String name) async {
+    if (mounted) {
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          const SnackBar(
+            content: Text('Downloading document...'),
+            duration: Duration(seconds: 1),
+          ),
+        );
+    }
+
     final resolvedUrl = await _resolveDocumentUrl(url);
     final uri = Uri.tryParse(resolvedUrl);
     if (uri == null) {
@@ -119,7 +130,9 @@ class _OrderDetailsScreenState extends State<OrderDetailsScreen> {
         return;
       }
 
-      ScaffoldMessenger.of(context).showSnackBar(
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
         const SnackBar(
           content: Text('Unable to download document'),
           duration: Duration(seconds: 1),
@@ -151,7 +164,9 @@ class _OrderDetailsScreenState extends State<OrderDetailsScreen> {
         return;
       }
 
-      ScaffoldMessenger.of(context).showSnackBar(
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
         SnackBar(
           content: Text('Downloaded ${file.path.split('/').last}'),
           duration: const Duration(seconds: 2),
@@ -162,7 +177,9 @@ class _OrderDetailsScreenState extends State<OrderDetailsScreen> {
         return;
       }
 
-      ScaffoldMessenger.of(context).showSnackBar(
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
         const SnackBar(
           content: Text('Unable to download document'),
           duration: Duration(seconds: 1),
