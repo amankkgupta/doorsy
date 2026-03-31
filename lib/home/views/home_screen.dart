@@ -734,13 +734,12 @@ class _SupportTabState extends State<SupportTab> {
     required String userId,
     required Map<String, dynamic> requirement,
     PlatformFile? file,
-    String? textValue,
+    String? docValue,
   }) async {
     final client = Supabase.instance.client;
     final requirementId = requirement['requirement_id'];
     final requirementName =
         (requirement['requirement_name'] ?? 'Requirement').toString();
-    String? documentUrl;
 
     try {
       if (file != null) {
@@ -755,7 +754,7 @@ class _SupportTabState extends State<SupportTab> {
           ),
         );
 
-        documentUrl = client.storage
+        docValue = client.storage
             .from(_documentsBucket)
             .getPublicUrl(storagePath);
       }
@@ -764,8 +763,7 @@ class _SupportTabState extends State<SupportTab> {
         'user_id': userId,
         'order_id': requirement['order_id'],
         'document_name': requirementName,
-        'document_url': documentUrl,
-        'document_text': textValue,
+        'document_value': docValue,
       });
 
       await client
@@ -834,7 +832,7 @@ class _SupportTabState extends State<SupportTab> {
                     userId: userId,
                     requirement: requirement,
                     file: selectedFile,
-                    textValue: isTextRequirement ? textValue : null,
+                    docValue: isTextRequirement ? textValue : null,
                   );
 
                   didSubmit = true;
