@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../models/news_item.dart';
 import '../models/service_item.dart';
 
 class HomeViewModel extends ChangeNotifier {
@@ -23,18 +24,24 @@ class HomeViewModel extends ChangeNotifier {
 
   int _currentIndex = 0;
   bool _isLoadingProducts = false;
+  bool _isLoadingNews = false;
   String? _productsError;
+  String? _newsError;
   List<ServiceItem> _services = const [];
   List<ServiceItem> _personalizedServices = const [];
+  List<NewsItem> _latestNews = const [];
   String? _loadedProductsForUserId;
   Future<void> Function()? _ordersRefreshAction;
 
   int get currentIndex => _currentIndex;
   bool get isLoadingProducts => _isLoadingProducts;
+  bool get isLoadingNews => _isLoadingNews;
   String? get productsError => _productsError;
+  String? get newsError => _newsError;
   List<ServiceItem> get services => List.unmodifiable(_services);
   List<ServiceItem> get personalizedServices =>
       List.unmodifiable(_personalizedServices);
+  List<NewsItem> get latestNews => List.unmodifiable(_latestNews);
 
   Future<void> loadProducts([String? userId]) async {
     _isLoadingProducts = true;
@@ -111,6 +118,37 @@ class HomeViewModel extends ChangeNotifier {
     }
 
     await loadProducts(userId);
+  }
+
+  Future<void> loadLatestNewsPreview() async {
+    _isLoadingNews = true;
+    _newsError = null;
+    notifyListeners();
+
+    try {
+      final response = await Supabase.instance.client
+          .from('updates')
+          .select('title, subtitle, launch_url, image_url')
+          .order('created_at', ascending: false)
+          .range(0, 2);
+
+      final items = List<Map<String, dynamic>>.from(response);
+      _latestNews =
+          items.map((item) => NewsItem.fromMap(item)).toList(growable: false);
+    } catch (_) {
+      _newsError = 'Unable to load latest news right now.';
+    } finally {
+      _isLoadingNews = false;
+      notifyListeners();
+    }
+  }
+
+  Future<void> syncLatestNewsPreview() async {
+    if (_isLoadingNews || _latestNews.isNotEmpty) {
+      return;
+    }
+
+    await loadLatestNewsPreview();
   }
 
   void updateCurrentIndex(int index) {

@@ -5,10 +5,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import 'package:doorstep/app_routes.dart';
 import 'package:doorstep/app_theme.dart';
 import 'package:doorstep/auth/viewmodels/auth_view_model.dart';
+import 'package:doorstep/home/models/news_item.dart';
 import 'package:doorstep/profile/views/profile_tab.dart';
 
 import '../models/service_item.dart';
@@ -86,6 +88,7 @@ class HomeTab extends StatelessWidget {
         return;
       }
       viewModel.syncProductsForUser(userId);
+      viewModel.syncLatestNewsPreview();
     });
 
     return SafeArea(
@@ -168,6 +171,60 @@ class HomeTab extends StatelessWidget {
               ),
               const SizedBox(height: 10),
             ],
+            Row(
+              children: [
+                const Expanded(
+                  child: Text(
+                    'Latest News',
+                    style: TextStyle(
+                      color: AppTheme.primaryTextColor,
+                      fontSize: 22,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+                TextButton(
+                  onPressed: () {
+                    Navigator.pushNamed(context, AppRoutes.latestNews);
+                  },
+                  child: const Text(
+                    'View All',
+                    style: TextStyle(fontWeight: FontWeight.w700),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            if (viewModel.isLoadingNews)
+              const Padding(
+                padding: EdgeInsets.symmetric(vertical: 20),
+                child: Center(child: CircularProgressIndicator()),
+              )
+            else if (viewModel.newsError != null)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 18),
+                child: Column(
+                  children: [
+                    Text(
+                      viewModel.newsError!,
+                      style: const TextStyle(
+                        color: AppTheme.secondaryTextColor,
+                        fontSize: 15,
+                      ),
+                      textAlign: TextAlign.center,
+                    ),
+                    const SizedBox(height: 12),
+                    OutlinedButton(
+                      onPressed: viewModel.loadLatestNewsPreview,
+                      child: const Text('Retry'),
+                    ),
+                  ],
+                ),
+              )
+            else if (viewModel.latestNews.isNotEmpty) ...[
+              ...viewModel.latestNews.map((item) => NewsPreviewTile(item: item)),
+              const SizedBox(height: 8),
+            ],
             const Text(
               'Explore Services',
               style: TextStyle(
@@ -181,6 +238,133 @@ class HomeTab extends StatelessWidget {
           ],
         ],
       ),
+    );
+  }
+}
+
+class NewsPreviewTile extends StatelessWidget {
+  const NewsPreviewTile({super.key, required this.item});
+
+  final NewsItem item;
+
+  Future<void> _openNews() async {
+    if (item.launchUrl.isEmpty) {
+      return;
+    }
+
+    final uri = Uri.tryParse(item.launchUrl);
+    if (uri == null) {
+      return;
+    }
+
+    await launchUrl(uri, mode: LaunchMode.externalApplication);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(22),
+        onTap: _openNews,
+        child: Container(
+          margin: const EdgeInsets.only(bottom: 12),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(22),
+            boxShadow: const [
+              BoxShadow(
+                color: AppTheme.cardShadowColor,
+                blurRadius: 16,
+                offset: Offset(0, 8),
+              ),
+            ],
+          ),
+          child: Padding(
+            padding: const EdgeInsets.all(12),
+            child: Row(
+              children: [
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(16),
+                  child: _NewsPreviewImage(imageUrl: item.imageUrl),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        item.title,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          color: AppTheme.primaryTextColor,
+                          fontSize: 16,
+                          fontWeight: FontWeight.w700,
+                          height: 1.3,
+                        ),
+                      ),
+                      if (item.subtitle.isNotEmpty) ...[
+                        const SizedBox(height: 6),
+                        Text(
+                          item.subtitle,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            color: AppTheme.secondaryTextColor,
+                            fontSize: 13,
+                            height: 1.4,
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _NewsPreviewImage extends StatelessWidget {
+  const _NewsPreviewImage({required this.imageUrl});
+
+  final String imageUrl;
+
+  @override
+  Widget build(BuildContext context) {
+    if (imageUrl.isEmpty) {
+      return const SizedBox(
+        width: 42,
+        height: 42,
+        child: Icon(
+          Icons.campaign_rounded,
+          color: AppTheme.seedColor,
+          size: 36,
+        ),
+      );
+    }
+
+    return Image.network(
+      imageUrl,
+      width: 88,
+      height: 88,
+      fit: BoxFit.cover,
+      errorBuilder: (context, error, stackTrace) {
+        return Container(
+          width: 88,
+          height: 88,
+          color: const Color(0xFFE5F3F8),
+          child: const Icon(
+            Icons.campaign_rounded,
+            color: AppTheme.seedColor,
+            size: 36,
+          ),
+        );
+      },
     );
   }
 }

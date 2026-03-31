@@ -1,0 +1,337 @@
+import 'package:flutter/material.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:url_launcher/url_launcher.dart';
+
+import 'package:doorstep/app_theme.dart';
+import 'package:doorstep/home/models/news_item.dart';
+
+class LatestNewsScreen extends StatefulWidget {
+  const LatestNewsScreen({super.key});
+
+  @override
+  State<LatestNewsScreen> createState() => _LatestNewsScreenState();
+}
+
+class _LatestNewsScreenState extends State<LatestNewsScreen> {
+  static const int _pageSize = 10;
+
+  final List<NewsItem> _items = [];
+  bool _isInitialLoading = true;
+  bool _isLoadingMore = false;
+  bool _hasMore = true;
+  Object? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadNews(reset: true);
+  }
+
+  Future<List<NewsItem>> _fetchNewsPage({
+    required int from,
+    required int to,
+  }) async {
+    final response = await Supabase.instance.client
+        .from('updates')
+        .select('title, subtitle, launch_url, image_url')
+        .order('created_at', ascending: false)
+        .range(from, to);
+
+    return List<Map<String, dynamic>>.from(
+      response,
+    ).map((item) => NewsItem.fromMap(item)).toList(growable: false);
+  }
+
+  Future<void> _loadNews({bool reset = false}) async {
+    if ((_isInitialLoading || _isLoadingMore) && !reset) {
+      return;
+    }
+
+    if (reset) {
+      setState(() {
+        _isInitialLoading = true;
+        _isLoadingMore = false;
+        _hasMore = true;
+        _error = null;
+        _items.clear();
+      });
+    } else {
+      if (!_hasMore) {
+        return;
+      }
+      setState(() {
+        _isLoadingMore = true;
+        _error = null;
+      });
+    }
+
+    try {
+      final from = _items.length;
+      final to = from + _pageSize - 1;
+      final items = await _fetchNewsPage(from: from, to: to);
+
+      if (!mounted) {
+        return;
+      }
+
+      setState(() {
+        _items.addAll(items);
+        _hasMore = items.length == _pageSize;
+      });
+    } catch (error) {
+      if (!mounted) {
+        return;
+      }
+      setState(() {
+        _error = error;
+      });
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isInitialLoading = false;
+          _isLoadingMore = false;
+        });
+      }
+    }
+  }
+
+  Future<void> _openNews(NewsItem item) async {
+    if (item.launchUrl.isEmpty) {
+      return;
+    }
+
+    final uri = Uri.tryParse(item.launchUrl);
+    if (uri == null) {
+      return;
+    }
+
+    await launchUrl(uri, mode: LaunchMode.externalApplication);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Latest News'),
+      ),
+      body: SafeArea(
+        child: Builder(
+          builder: (context) {
+            if (_isInitialLoading && _items.isEmpty) {
+              return const Center(child: CircularProgressIndicator());
+            }
+
+            if (_error != null && _items.isEmpty) {
+              return Center(
+                child: Padding(
+                  padding: const EdgeInsets.all(24),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Text(
+                        'Unable to load latest news right now.',
+                        style: TextStyle(
+                          color: AppTheme.secondaryTextColor,
+                          fontSize: 15,
+                        ),
+                        textAlign: TextAlign.center,
+                      ),
+                      const SizedBox(height: 14),
+                      OutlinedButton(
+                        onPressed: () => _loadNews(reset: true),
+                        child: const Text('Retry'),
+                      ),
+                    ],
+                  ),
+                ),
+              );
+            }
+
+            if (_items.isEmpty) {
+              return const Center(
+                child: Padding(
+                  padding: EdgeInsets.all(24),
+                  child: Text(
+                    'No news available right now.',
+                    style: TextStyle(
+                      color: AppTheme.secondaryTextColor,
+                      fontSize: 15,
+                    ),
+                    textAlign: TextAlign.center,
+                  ),
+                ),
+              );
+            }
+
+            return ListView.builder(
+              padding: const EdgeInsets.fromLTRB(20, 18, 20, 24),
+              itemCount: _items.length + 1,
+              itemBuilder: (context, index) {
+                if (index == _items.length) {
+                  if (_isLoadingMore) {
+                    return const Padding(
+                      padding: EdgeInsets.symmetric(vertical: 12),
+                      child: Center(child: CircularProgressIndicator()),
+                    );
+                  }
+
+                  if (_hasMore) {
+                    return Padding(
+                      padding: const EdgeInsets.only(top: 8),
+                      child: SizedBox(
+                        width: double.infinity,
+                        height: 48,
+                        child: OutlinedButton(
+                          onPressed: _loadNews,
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: AppTheme.seedColor,
+                            side: const BorderSide(color: AppTheme.seedColor),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(16),
+                            ),
+                          ),
+                          child: const Text(
+                            'Load more',
+                            style: TextStyle(
+                              fontSize: 15,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                      ),
+                    );
+                  }
+
+                  return const SizedBox(height: 8);
+                }
+
+                return _NewsTile(
+                  item: _items[index],
+                  onTap: () => _openNews(_items[index]),
+                );
+              },
+            );
+          },
+        ),
+      ),
+    );
+  }
+}
+
+class _NewsTile extends StatelessWidget {
+  const _NewsTile({
+    required this.item,
+    required this.onTap,
+  });
+
+  final NewsItem item;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(22),
+        onTap: onTap,
+        child: Container(
+          margin: const EdgeInsets.only(bottom: 12),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(22),
+            boxShadow: const [
+              BoxShadow(
+                color: AppTheme.cardShadowColor,
+                blurRadius: 16,
+                offset: Offset(0, 8),
+              ),
+            ],
+          ),
+          child: Padding(
+            padding: const EdgeInsets.all(12),
+            child: Row(
+              children: [
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(16),
+                  child: _NewsImage(imageUrl: item.imageUrl),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        item.title,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          color: AppTheme.primaryTextColor,
+                          fontSize: 16,
+                          fontWeight: FontWeight.w700,
+                          height: 1.3,
+                        ),
+                      ),
+                      if (item.subtitle.isNotEmpty) ...[
+                        const SizedBox(height: 6),
+                        Text(
+                          item.subtitle,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            color: AppTheme.secondaryTextColor,
+                            fontSize: 13,
+                            height: 1.4,
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _NewsImage extends StatelessWidget {
+  const _NewsImage({required this.imageUrl});
+
+  final String imageUrl;
+
+  @override
+  Widget build(BuildContext context) {
+    if (imageUrl.isEmpty) {
+      return const SizedBox(
+        width: 42,
+        height: 42,
+        child: Icon(
+          Icons.campaign_rounded,
+          color: AppTheme.seedColor,
+          size: 36,
+        ),
+      );
+    }
+
+    return Image.network(
+      imageUrl,
+      width: 88,
+      height: 88,
+      fit: BoxFit.cover,
+      errorBuilder: (context, error, stackTrace) {
+        return Container(
+          width: 88,
+          height: 88,
+          color: const Color(0xFFE5F3F8),
+          child: const Icon(
+            Icons.campaign_rounded,
+            color: AppTheme.seedColor,
+            size: 36,
+          ),
+        );
+      },
+    );
+  }
+}
