@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -12,6 +14,8 @@ class DocumentsScreen extends StatefulWidget {
 }
 
 class _DocumentsScreenState extends State<DocumentsScreen> {
+  static const String _documentsBucket = 'documents';
+
   List<Map<String, dynamic>> _documents = const [];
   bool _isLoading = true;
   Object? _error;
@@ -41,9 +45,9 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
     try {
       final response = await Supabase.instance.client
           .from('documents')
-          .select('document_id, document_name, document_url')
+          .select('document_id, document_name, document_value')
           .eq('user_id', userId)
-          .not('document_url', 'is', null);
+          .eq('document_type', 'file');
 
       if (!mounted) {
         return;
@@ -51,10 +55,11 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
 
       setState(() {
         _documents = List<Map<String, dynamic>>.from(response)
-            .where((item) => (item['document_url'] ?? '').toString().trim().isNotEmpty)
+            .where((item) => (item['document_value'] ?? '').toString().trim().isNotEmpty)
             .toList(growable: false);
       });
     } catch (error) {
+      print(error);
       if (!mounted) {
         return;
       }
@@ -110,7 +115,8 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
   }
 
   Future<void> _openDocument(String url) async {
-    final uri = Uri.tryParse(url);
+    final resolvedUrl = await _resolveDocumentUrl(url);
+    final uri = Uri.tryParse(resolvedUrl);
     if (uri == null) {
       return;
     }
@@ -130,6 +136,22 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
         duration: Duration(seconds: 1),
       ),
     );
+  }
+
+  Future<String> _resolveDocumentUrl(String value) async {
+    final trimmed = value.trim();
+    if (trimmed.isEmpty) {
+      return trimmed;
+    }
+
+    final uri = Uri.tryParse(trimmed);
+    if (uri != null && uri.hasScheme) {
+      return trimmed;
+    }
+
+    return Supabase.instance.client.storage
+        .from(_documentsBucket)
+        .createSignedUrl(trimmed, 60 * 5);
   }
 
   @override

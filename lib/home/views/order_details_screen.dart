@@ -1,6 +1,9 @@
+import 'dart:io';
+
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:path_provider/path_provider.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import 'package:doorstep/app_theme.dart';
 
@@ -12,6 +15,9 @@ class OrderDetailsScreen extends StatefulWidget {
 }
 
 class _OrderDetailsScreenState extends State<OrderDetailsScreen> {
+  static const String _documentsBucket = 'documents';
+  static const String _downloadFolderName = 'Doorstep';
+
   Future<Map<String, dynamic>>? _orderFuture;
   String? _orderId;
 
@@ -105,27 +111,141 @@ class _OrderDetailsScreenState extends State<OrderDetailsScreen> {
     }
   }
 
-  Future<void> _openDocument(String url) async {
-    final uri = Uri.tryParse(url);
+  Future<void> _downloadDocument(String url, String name) async {
+    final resolvedUrl = await _resolveDocumentUrl(url);
+    final uri = Uri.tryParse(resolvedUrl);
     if (uri == null) {
+      if (!mounted) {
+        return;
+      }
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Unable to download document'),
+          duration: Duration(seconds: 1),
+        ),
+      );
       return;
     }
 
-    final launched = await launchUrl(
-      uri,
-      mode: LaunchMode.externalApplication,
-    );
+    try {
+      final directory = await _downloadDirectory();
+      final safeName = _safeFileName(name, uri);
+      final file = File('${directory.path}/$safeName');
+      final client = HttpClient();
+      final request = await client.getUrl(uri);
+      final response = await request.close();
 
-    if (launched || !mounted) {
-      return;
+      if (response.statusCode < 200 || response.statusCode >= 300) {
+        throw HttpException(
+          'Download failed with status ${response.statusCode}',
+          uri: uri,
+        );
+      }
+
+      final bytes = await consolidateHttpClientResponseBytes(response);
+      await file.writeAsBytes(bytes, flush: true);
+      client.close(force: true);
+
+      if (!mounted) {
+        return;
+      }
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Downloaded ${file.path.split('/').last}'),
+          duration: const Duration(seconds: 2),
+        ),
+      );
+    } catch (_) {
+      if (!mounted) {
+        return;
+      }
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Unable to download document'),
+          duration: Duration(seconds: 1),
+        ),
+      );
+    }
+  }
+
+  Future<String> _resolveDocumentUrl(String value) async {
+    final trimmed = value.trim();
+    if (trimmed.isEmpty) {
+      return trimmed;
     }
 
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('Unable to open document'),
-        duration: Duration(seconds: 1),
-      ),
+    final uri = Uri.tryParse(trimmed);
+    if (uri != null && uri.hasScheme) {
+      return trimmed;
+    }
+
+    return Supabase.instance.client.storage
+        .from(_documentsBucket)
+        .createSignedUrl(trimmed, 60 * 5);
+  }
+
+  Future<Directory> _downloadDirectory() async {
+    if (Platform.isAndroid) {
+      final picturesDirectory = Directory(
+        '/storage/emulated/0/Pictures/$_downloadFolderName',
+      );
+      try {
+        if (!await picturesDirectory.exists()) {
+          await picturesDirectory.create(recursive: true);
+        }
+        return picturesDirectory;
+      } catch (_) {}
+
+      final scopedPicturesDirectories = await getExternalStorageDirectories(
+        type: StorageDirectory.pictures,
+      );
+      if (scopedPicturesDirectories != null &&
+          scopedPicturesDirectories.isNotEmpty) {
+        final appPicturesDirectory = Directory(
+          '${scopedPicturesDirectories.first.path}/$_downloadFolderName',
+        );
+        if (!await appPicturesDirectory.exists()) {
+          await appPicturesDirectory.create(recursive: true);
+        }
+        return appPicturesDirectory;
+      }
+    }
+
+    final documentsDirectory = await getApplicationDocumentsDirectory();
+    final appDocumentsDirectory = Directory(
+      '${documentsDirectory.path}/$_downloadFolderName',
     );
+    if (!await appDocumentsDirectory.exists()) {
+      await appDocumentsDirectory.create(recursive: true);
+    }
+    return appDocumentsDirectory;
+  }
+
+  String _safeFileName(String name, Uri uri) {
+    final trimmedName = name.trim();
+    final sanitizedName = trimmedName
+        .replaceAll(RegExp(r'[^A-Za-z0-9._ -]'), '_')
+        .trim();
+
+    if (sanitizedName.isNotEmpty && sanitizedName.contains('.')) {
+      return sanitizedName;
+    }
+
+    final uriExtension = uri.pathSegments.isEmpty
+        ? ''
+        : uri.pathSegments.last.split('.').last;
+    final hasExtension = uriExtension.isNotEmpty &&
+        uri.pathSegments.isNotEmpty &&
+        uri.pathSegments.last.contains('.');
+
+    if (sanitizedName.isEmpty) {
+      return hasExtension ? 'document.$uriExtension' : 'document';
+    }
+
+    return hasExtension ? '$sanitizedName.$uriExtension' : sanitizedName;
   }
 
   @override
@@ -251,12 +371,16 @@ class _OrderDetailsScreenState extends State<OrderDetailsScreen> {
                     if (firstDocumentUrl.isNotEmpty)
                       _DocumentDownloadRow(
                         name: firstDocumentName,
-                        onTap: () => _openDocument(firstDocumentUrl),
+                        onTap: () =>
+                            _downloadDocument(firstDocumentUrl, firstDocumentName),
                       ),
                     if (secondDocumentUrl.isNotEmpty)
                       _DocumentDownloadRow(
                         name: secondDocumentName,
-                        onTap: () => _openDocument(secondDocumentUrl),
+                        onTap: () => _downloadDocument(
+                          secondDocumentUrl,
+                          secondDocumentName,
+                        ),
                       ),
                     if (firstDocumentUrl.isEmpty && secondDocumentUrl.isEmpty)
                       const Text(

@@ -354,11 +354,10 @@ class _NewsPreviewImage extends StatelessWidget {
       height: 88,
       fit: BoxFit.cover,
       errorBuilder: (context, error, stackTrace) {
-        return Container(
-          width: 88,
-          height: 88,
-          color: const Color(0xFFE5F3F8),
-          child: const Icon(
+        return const SizedBox(
+          width: 42,
+          height: 42,
+          child: Icon(
             Icons.campaign_rounded,
             color: AppTheme.seedColor,
             size: 36,
@@ -740,6 +739,7 @@ class _SupportTabState extends State<SupportTab> {
     final requirementId = requirement['requirement_id'];
     final requirementName =
         (requirement['requirement_name'] ?? 'Requirement').toString();
+    final documentType = (requirement['requirement_type'] ?? '').toString().trim();
 
     try {
       if (file != null) {
@@ -754,23 +754,29 @@ class _SupportTabState extends State<SupportTab> {
           ),
         );
 
-        docValue = client.storage
-            .from(_documentsBucket)
-            .getPublicUrl(storagePath);
+        docValue = storagePath;
       }
 
-      await client.from('documents').insert({
+      final documentPayload = <String, dynamic>{
         'user_id': userId,
         'order_id': requirement['order_id'],
         'document_name': requirementName,
         'document_value': docValue,
-      });
+      };
+
+      if (documentType.isNotEmpty) {
+        documentPayload['document_type'] = documentType;
+      }
+
+      await client.from('documents').insert(documentPayload);
 
       await client
           .from('requirements')
           .update({'is_fixed': true})
           .eq('requirement_id', requirementId);
-    } catch (_) {}
+    } catch (e) {
+      print(e);
+    }
 
     if (!mounted) {
       return;
@@ -1398,6 +1404,7 @@ class _ChatTabState extends State<ChatTab> {
         return;
       }
       _loadMessages(userId, reset: true);
+      _scrollToBottom();
     });
   }
 
@@ -1515,6 +1522,11 @@ class _ChatTabState extends State<ChatTab> {
     if (shouldLoad) {
       _hasLoadedInSession = true;
       _scheduleLoad(userId);
+    }
+    if (isChatActive) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        _scrollToBottom();
+      });
     }
     _lastIndex = homeViewModel.currentIndex;
 

@@ -321,11 +321,10 @@ class _NewsImage extends StatelessWidget {
       height: 88,
       fit: BoxFit.cover,
       errorBuilder: (context, error, stackTrace) {
-        return Container(
-          width: 88,
-          height: 88,
-          color: const Color(0xFFE5F3F8),
-          child: const Icon(
+        return const SizedBox(
+          width: 42,
+          height: 42,
+          child: Icon(
             Icons.campaign_rounded,
             color: AppTheme.seedColor,
             size: 36,
