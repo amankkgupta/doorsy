@@ -42,19 +42,19 @@ class CashfreePaymentService {
     return CashfreeOrderSession.fromMap(payload);
   }
 
-  static Future<bool> verifyOrder(String orderId) async {
+  static Future<String> verifyOrder(String orderId) async {
     if (AppConstants.cashfreeVerifyOrder.trim().isEmpty) {
       throw Exception('Cashfree verify order URL is not configured.');
     }
-
     final response = await _client.functions.invoke(AppConstants.cashfreeVerifyOrder, body: {'order_id': orderId},);
+    print("aman ${response.data}");
 
     if (response.status != 200 && response.status != 201) {
       throw Exception('Unable to verify Cashfree payment.');
     }
 
     final payload = Map<String, dynamic>.from(response.data as Map);
-    return payload['is_paid'] == true;
+    return payload['order_status'];
   }
 
   static Future<void> openCheckout(CashfreeOrderSession session) async {

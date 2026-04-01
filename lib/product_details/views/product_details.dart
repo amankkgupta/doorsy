@@ -68,21 +68,22 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
     required String phone,
     required bool isMine,
     required String? supportPhone,
-    required String message,
     String? transactionId,
   }) async {
-    await Supabase.instance.client.from('orders').insert({
-      'user_id': userId,
-      'agent_id': isMine ? null : userId,
-      'product_name': service.title,
-      'applicant_name': applicantName,
-      'phone': phone,
-      'is_others': !isMine,
-      'support_phone': isMine ? null : supportPhone,
-      'status': 'in_progress',
-      'transaction_id': transactionId ?? _hardcodedTransactionId,
-      'message': message,
-    });
+    try {
+      await Supabase.instance.client.from('orders').insert({
+        'user_id': userId,
+        'agent_id': isMine ? null : userId,
+        'product_name': service.title,
+        'applicant_name': applicantName,
+        'phone': phone,
+        'is_others': !isMine,
+        'support_phone': isMine ? null : supportPhone,
+        'transaction_id': transactionId ?? _hardcodedTransactionId,
+      });
+    } catch (e) {
+      print(e);
+    }
   }
 
   List<String> _parseDocuments(dynamic value) {
@@ -135,6 +136,105 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
     return amount <= 0;
   }
 
+  Future<void> _showPaymentStatusDialog({
+    required String title,
+    required String message,
+    required bool isSuccess,
+  }) async {
+    if (!mounted) {
+      return;
+    }
+
+    await showDialog<void>(
+      context: context,
+      barrierDismissible: !isSuccess,
+      builder: (dialogContext) {
+        return Dialog(
+          insetPadding: const EdgeInsets.symmetric(horizontal: 24),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(28),
+          ),
+          child: Padding(
+            padding: const EdgeInsets.all(22),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  width: 72,
+                  height: 72,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    gradient: LinearGradient(
+                      colors: isSuccess
+                          ? const [Color(0xFF239D55), Color(0xFF53C87B)]
+                          : const [Color(0xFFD24B4B), Color(0xFFE88888)],
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                    ),
+                  ),
+                  child: Icon(
+                    isSuccess ? Icons.check_rounded : Icons.close_rounded,
+                    color: Colors.white,
+                    size: 40,
+                  ),
+                ),
+                const SizedBox(height: 18),
+                Text(
+                  title,
+                  style: const TextStyle(
+                    color: AppTheme.primaryTextColor,
+                    fontSize: 22,
+                    fontWeight: FontWeight.w700,
+                  ),
+                  textAlign: TextAlign.center,
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  message,
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(
+                    color: AppTheme.secondaryTextColor,
+                    fontSize: 14,
+                    height: 1.5,
+                  ),
+                ),
+                const SizedBox(height: 22),
+                SizedBox(
+                  width: double.infinity,
+                  height: 48,
+                  child: ElevatedButton(
+                    onPressed: () {
+                      Navigator.of(dialogContext).pop();
+                      if (isSuccess) {
+                        context.read<HomeViewModel>().updateCurrentIndex(
+                              HomeViewModel.ordersTabIndex,
+                            );
+                      }
+                    },
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: AppTheme.seedColor,
+                      foregroundColor: Colors.white,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(16),
+                      ),
+                    ),
+                    child: Text(
+                      isSuccess ? 'Go to Orders' : 'Close',
+                      style: const TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
   Future<void> _verifyPayment(String orderId) async {
     final pendingOrder = _pendingPaidOrder;
     if (pendingOrder == null) {
@@ -142,67 +242,65 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
     }
 
     try {
-      final isPaid = await CashfreePaymentService.verifyOrder(orderId);
-      if (!isPaid) {
+      final orderStatus = await CashfreePaymentService.verifyOrder(
+        pendingOrder.orderId,
+      );
+      if (orderStatus.toLowerCase()!='paid') {
         if (!mounted) {
           return;
         }
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Payment verification is pending.'),
-            duration: Duration(seconds: 2),
-          ),
+        await _showPaymentStatusDialog(
+          title: 'Payment Pending',
+          message: 'Your payment is not confirmed yet. Please wait a moment and try again.',
+          isSuccess: false,
         );
         return;
       }
+      if (orderStatus.toLowerCase()=='paid') {
+        await _createAppOrder(
+          userId: pendingOrder.userId,
+          service: pendingOrder.service,
+          applicantName: pendingOrder.applicantName,
+          phone: pendingOrder.phone,
+          isMine: pendingOrder.isMine,
+          supportPhone: pendingOrder.supportPhone,
+          transactionId: pendingOrder.orderId,
+        );
 
-      await _createAppOrder(
-        userId: pendingOrder.userId,
-        service: pendingOrder.service,
-        applicantName: pendingOrder.applicantName,
-        phone: pendingOrder.phone,
-        isMine: pendingOrder.isMine,
-        supportPhone: pendingOrder.supportPhone,
-        message: 'Payment received. Your application is being processed.',
-        transactionId: orderId,
-      );
+        if (!mounted) {
+          return;
+        }
 
-      if (!mounted) {
-        return;
+        context.read<HomeViewModel>().requestOrdersRefresh();
+        _pendingPaidOrder = null;
+        await _showPaymentStatusDialog(
+          title: 'Payment Successful',
+          message: 'Your order has been created successfully.',
+          isSuccess: true,
+        );
       }
-
-      context.read<HomeViewModel>().requestOrdersRefresh();
-      _pendingPaidOrder = null;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Payment successful. Order created.'),
-          duration: Duration(seconds: 2),
-        ),
-      );
     } catch (error) {
       if (!mounted) {
         return;
       }
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Unable to verify payment: $error'),
-          duration: const Duration(seconds: 2),
-        ),
+      await _showPaymentStatusDialog(
+        title: 'Verification Failed',
+        message: 'Unable to verify payment right now. Please try again.',
+        isSuccess: false,
       );
     }
   }
 
-  void _onPaymentError(CFErrorResponse error, String orderId) {
+  Future<void> _onPaymentError(CFErrorResponse error, String orderId) async {
     if (!mounted) {
       return;
     }
 
     _pendingPaidOrder = null;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(error.getMessage() ?? 'Payment failed.'),
-        duration: const Duration(seconds: 2),
-      ),
+    await _showPaymentStatusDialog(
+      title: 'Payment Failed',
+      message: error.getMessage() ?? 'Payment failed.',
+      isSuccess: false,
     );
   }
 
@@ -269,8 +367,6 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
                     phone: trimmedPhone,
                     isMine: isMine,
                     supportPhone: trimmedSupportPhone,
-                    message:
-                        'Application submitted successfully. Your request is being processed.',
                   );
 
                   if (!dialogContext.mounted) {
@@ -299,6 +395,7 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
                     phone: trimmedPhone,
                     isMine: isMine,
                     supportPhone: isMine ? null : trimmedSupportPhone,
+                    orderId: paymentSession.orderId,
                   );
 
                   if (!dialogContext.mounted) {
@@ -866,6 +963,7 @@ class _PendingOrderPayload {
     required this.phone,
     required this.isMine,
     required this.supportPhone,
+    required this.orderId,
   });
 
   final String userId;
@@ -874,6 +972,7 @@ class _PendingOrderPayload {
   final String phone;
   final bool isMine;
   final String? supportPhone;
+  final String orderId;
 }
 
 class _DocumentTile extends StatelessWidget {
