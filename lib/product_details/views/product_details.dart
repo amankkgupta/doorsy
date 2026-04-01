@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_cashfree_pg_sdk/api/cferrorresponse/cferrorresponse.dart';
 import 'package:provider/provider.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'package:doorstep/app_theme.dart';
 import 'package:doorstep/home/models/service_item.dart';
 import 'package:doorstep/home/viewmodels/home_view_model.dart';
+import 'package:doorstep/payments/services/cashfree_payment_service.dart';
 
 class ProductDetailsScreen extends StatefulWidget {
   const ProductDetailsScreen({super.key});
@@ -25,6 +27,13 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
   Future<Map<String, dynamic>>? _productFuture;
   String? _productId;
   dynamic _productAmount;
+  _PendingOrderPayload? _pendingPaidOrder;
+
+  @override
+  void initState() {
+    super.initState();
+    CashfreePaymentService.gateway.setCallback(_verifyPayment, _onPaymentError);
+  }
 
   @override
   void didChangeDependencies() {
@@ -50,6 +59,30 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
     final product = Map<String, dynamic>.from(response);
     _productAmount = product['amount'];
     return product;
+  }
+
+  Future<void> _createAppOrder({
+    required String userId,
+    required ServiceItem service,
+    required String applicantName,
+    required String phone,
+    required bool isMine,
+    required String? supportPhone,
+    required String message,
+    String? transactionId,
+  }) async {
+    await Supabase.instance.client.from('orders').insert({
+      'user_id': userId,
+      'agent_id': isMine ? null : userId,
+      'product_name': service.title,
+      'applicant_name': applicantName,
+      'phone': phone,
+      'is_others': !isMine,
+      'support_phone': isMine ? null : supportPhone,
+      'status': 'in_progress',
+      'transaction_id': transactionId ?? _hardcodedTransactionId,
+      'message': message,
+    });
   }
 
   List<String> _parseDocuments(dynamic value) {
@@ -102,6 +135,77 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
     return amount <= 0;
   }
 
+  Future<void> _verifyPayment(String orderId) async {
+    final pendingOrder = _pendingPaidOrder;
+    if (pendingOrder == null) {
+      return;
+    }
+
+    try {
+      final isPaid = await CashfreePaymentService.verifyOrder(orderId);
+      if (!isPaid) {
+        if (!mounted) {
+          return;
+        }
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Payment verification is pending.'),
+            duration: Duration(seconds: 2),
+          ),
+        );
+        return;
+      }
+
+      await _createAppOrder(
+        userId: pendingOrder.userId,
+        service: pendingOrder.service,
+        applicantName: pendingOrder.applicantName,
+        phone: pendingOrder.phone,
+        isMine: pendingOrder.isMine,
+        supportPhone: pendingOrder.supportPhone,
+        message: 'Payment received. Your application is being processed.',
+        transactionId: orderId,
+      );
+
+      if (!mounted) {
+        return;
+      }
+
+      context.read<HomeViewModel>().requestOrdersRefresh();
+      _pendingPaidOrder = null;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Payment successful. Order created.'),
+          duration: Duration(seconds: 2),
+        ),
+      );
+    } catch (error) {
+      if (!mounted) {
+        return;
+      }
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Unable to verify payment: $error'),
+          duration: const Duration(seconds: 2),
+        ),
+      );
+    }
+  }
+
+  void _onPaymentError(CFErrorResponse error, String orderId) {
+    if (!mounted) {
+      return;
+    }
+
+    _pendingPaidOrder = null;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(error.getMessage() ?? 'Payment failed.'),
+        duration: const Duration(seconds: 2),
+      ),
+    );
+  }
+
   void _showApplyDialog(
     BuildContext context,
     ServiceItem service, {
@@ -151,48 +255,64 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
                 errorMessage = null;
               });
 
-              if (!isFreeProduct) {
-                setState(() {
-                  isLoading = false;
-                  errorMessage =
-                      'Paid service flow will be added separately.';
-                });
-                return;
-              }
-
               try {
                 final userId = Supabase.instance.client.auth.currentUser?.id;
                 if (userId == null || userId.isEmpty) {
                   throw Exception('User not signed in.');
                 }
 
-                await Supabase.instance.client.from('orders').insert({
-                  'user_id': userId,
-                  'agent_id': isMine ? null : userId,
-                  'product_name': service.title,
-                  'applicant_name': trimmedName,
-                  'phone': trimmedPhone,
-                  'is_others': !isMine,
-                  'support_phone': isMine ? null : trimmedSupportPhone,
-                  'status': 'in_progress',
-                  'transaction_id': _hardcodedTransactionId,
-                  'message': 'Payment received. Your application is being processed.',
-                });
+                if (isFreeProduct) {
+                  await _createAppOrder(
+                    userId: userId,
+                    service: service,
+                    applicantName: trimmedName,
+                    phone: trimmedPhone,
+                    isMine: isMine,
+                    supportPhone: trimmedSupportPhone,
+                    message:
+                        'Application submitted successfully. Your request is being processed.',
+                  );
 
-                if (!dialogContext.mounted) {
-                  return;
+                  if (!dialogContext.mounted) {
+                    return;
+                  }
+
+                  dialogContext.read<HomeViewModel>().requestOrdersRefresh();
+
+                  setState(() {
+                    isPaid = true;
+                  });
+                } else {
+                  final amountText = (_productAmount ?? '').toString().trim();
+                  final paymentSession =
+                      await CashfreePaymentService.createOrderSession(
+                        customerId: userId,
+                        customerName: trimmedName,
+                        customerPhone: trimmedPhone,
+                        amount: amountText,
+                      );
+
+                  _pendingPaidOrder = _PendingOrderPayload(
+                    userId: userId,
+                    service: service,
+                    applicantName: trimmedName,
+                    phone: trimmedPhone,
+                    isMine: isMine,
+                    supportPhone: isMine ? null : trimmedSupportPhone,
+                  );
+
+                  if (!dialogContext.mounted) {
+                    return;
+                  }
+
+                  Navigator.of(dialogContext).pop();
+                  await CashfreePaymentService.openCheckout(paymentSession);
                 }
-
-                dialogContext.read<HomeViewModel>().requestOrdersRefresh();
-
-                setState(() {
-                  isPaid = true;
-                });
               } on PostgrestException catch (error) {
                 setState(() {
                   errorMessage = error.message;
                 });
-              } catch (_) {
+              } catch (e) {
                 setState(() {
                   errorMessage = 'Unable to create the order right now.';
                 });
@@ -549,7 +669,6 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
           }
 
           final product = snapshot.data!;
-          final isFreeProduct = _isFreeProduct(product['amount']);
           final description = (product['product_description'] ?? '')
               .toString()
               .trim();
@@ -731,6 +850,30 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
       ),
     );
   }
+
+  @override
+  void dispose() {
+    CashfreePaymentService.gateway.setCallback((orderId) {}, (error, failedOrderId) {});
+    super.dispose();
+  }
+}
+
+class _PendingOrderPayload {
+  const _PendingOrderPayload({
+    required this.userId,
+    required this.service,
+    required this.applicantName,
+    required this.phone,
+    required this.isMine,
+    required this.supportPhone,
+  });
+
+  final String userId;
+  final ServiceItem service;
+  final String applicantName;
+  final String phone;
+  final bool isMine;
+  final String? supportPhone;
 }
 
 class _DocumentTile extends StatelessWidget {
