@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_cashfree_pg_sdk/api/cferrorresponse/cferrorresponse.dart';
 import 'package:provider/provider.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -68,6 +69,7 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
     required String phone,
     required bool isMine,
     required String? supportPhone,
+    required num fee,
     String? transactionId,
   }) async {
     try {
@@ -79,6 +81,7 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
         'phone': phone,
         'is_others': !isMine,
         'support_phone': isMine ? null : supportPhone,
+        'fee': fee,
         'transaction_id': transactionId ?? _hardcodedTransactionId,
       });
     } catch (e) {
@@ -134,6 +137,14 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
       return false;
     }
     return amount <= 0;
+  }
+
+  num _parsedFee(dynamic value) {
+    return num.tryParse(value?.toString().trim() ?? '') ?? 0;
+  }
+
+  bool _isValidTenDigitPhone(String value) {
+    return RegExp(r'^\d{10}$').hasMatch(value.trim());
   }
 
   Future<void> _showPaymentStatusDialog({
@@ -209,6 +220,7 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
                         context.read<HomeViewModel>().updateCurrentIndex(
                               HomeViewModel.ordersTabIndex,
                             );
+                        Navigator.of(context).pop();
                       }
                     },
                     style: ElevatedButton.styleFrom(
@@ -263,9 +275,10 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
           applicantName: pendingOrder.applicantName,
           phone: pendingOrder.phone,
           isMine: pendingOrder.isMine,
-          supportPhone: pendingOrder.supportPhone,
-          transactionId: pendingOrder.orderId,
-        );
+        supportPhone: pendingOrder.supportPhone,
+        fee: pendingOrder.fee,
+        transactionId: pendingOrder.orderId,
+      );
 
         if (!mounted) {
           return;
@@ -309,6 +322,17 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
     ServiceItem service, {
     required bool isFreeProduct,
   }) {
+    final userId = Supabase.instance.client.auth.currentUser?.id;
+    if (userId == null || userId.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Please sign in to continue.'),
+          duration: Duration(seconds: 2),
+        ),
+      );
+      return;
+    }
+
     showDialog<void>(
       context: context,
       builder: (dialogContext) {
@@ -340,10 +364,26 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
                 return;
               }
 
+              if (!_isValidTenDigitPhone(trimmedPhone)) {
+                setState(() {
+                  errorMessage =
+                      'Phone number must be exactly 10 digits.';
+                });
+                return;
+              }
+
               final trimmedSupportPhone = supportPhoneNumber.trim();
               if (!isMine && trimmedSupportPhone.isEmpty) {
                 setState(() {
                   errorMessage = 'Please enter the support number.';
+                });
+                return;
+              }
+
+              if (!isMine && !_isValidTenDigitPhone(trimmedSupportPhone)) {
+                setState(() {
+                  errorMessage =
+                      'Support number must be exactly 10 digits.';
                 });
                 return;
               }
@@ -367,6 +407,7 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
                     phone: trimmedPhone,
                     isMine: isMine,
                     supportPhone: trimmedSupportPhone,
+                    fee: 0
                   );
 
                   if (!dialogContext.mounted) {
@@ -395,6 +436,7 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
                     phone: trimmedPhone,
                     isMine: isMine,
                     supportPhone: isMine ? null : trimmedSupportPhone,
+                    fee: _parsedFee(_productAmount),
                     orderId: paymentSession.orderId,
                   );
 
@@ -588,6 +630,10 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
                             onChanged: (value) {
                               phoneNumber = value;
                             },
+                            inputFormatters: [
+                              FilteringTextInputFormatter.digitsOnly,
+                              LengthLimitingTextInputFormatter(10),
+                            ],
                             keyboardType: TextInputType.phone,
                             textInputAction: TextInputAction.done,
                             decoration: InputDecoration(
@@ -628,6 +674,10 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
                               onChanged: (value) {
                                 supportPhoneNumber = value;
                               },
+                              inputFormatters: [
+                                FilteringTextInputFormatter.digitsOnly,
+                                LengthLimitingTextInputFormatter(10),
+                              ],
                               keyboardType: TextInputType.phone,
                               textInputAction: TextInputAction.done,
                               decoration: InputDecoration(
@@ -963,6 +1013,7 @@ class _PendingOrderPayload {
     required this.phone,
     required this.isMine,
     required this.supportPhone,
+    required this.fee,
     required this.orderId,
   });
 
@@ -972,6 +1023,7 @@ class _PendingOrderPayload {
   final String phone;
   final bool isMine;
   final String? supportPhone;
+  final num fee;
   final String orderId;
 }
 
