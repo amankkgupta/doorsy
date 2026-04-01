@@ -96,9 +96,9 @@ class HomeTab extends StatelessWidget {
         padding: const EdgeInsets.fromLTRB(20, 18, 20, 24),
         children: [
           Container(
-            padding: const EdgeInsets.all(20),
+            padding: const EdgeInsets.all(16),
             decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(28),
+              borderRadius: BorderRadius.circular(24),
               gradient: const LinearGradient(
                 colors: [AppTheme.splashDark, Color(0xFF0E7895)],
                 begin: Alignment.topLeft,
@@ -112,23 +112,23 @@ class HomeTab extends StatelessWidget {
                   'Doorstep',
                   style: TextStyle(
                     color: Colors.white,
-                    fontSize: 24,
+                    fontSize: 21,
                     fontWeight: FontWeight.w700,
                   ),
                 ),
-                SizedBox(height: 6),
+                SizedBox(height: 4),
                 Text(
                   'Services made easy and at your doorstep.',
                   style: TextStyle(
                     color: Color(0xFFE0F7FF),
-                    fontSize: 14,
+                    fontSize: 13,
                     height: 1.4,
                   ),
                 ),
               ],
             ),
           ),
-          const SizedBox(height: 18),
+          const SizedBox(height: 14),
           if (viewModel.isLoadingProducts)
             const Padding(
               padding: EdgeInsets.only(top: 32),
@@ -156,21 +156,32 @@ class HomeTab extends StatelessWidget {
               ),
             )
           else ...[
+            const Text(
+              'Explore Services',
+              style: TextStyle(
+                color: AppTheme.primaryTextColor,
+                fontSize: 20,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            const SizedBox(height: 10),
+            ...viewModel.services.map((service) => ServiceTile(service: service)),
             if (viewModel.personalizedServices.isNotEmpty) ...[
+              const SizedBox(height: 8),
               const Text(
                 'For You',
                 style: TextStyle(
                   color: AppTheme.primaryTextColor,
-                  fontSize: 22,
+                  fontSize: 20,
                   fontWeight: FontWeight.w700,
                 ),
               ),
-              const SizedBox(height: 14),
+              const SizedBox(height: 10),
               ...viewModel.personalizedServices.map(
                 (service) => ServiceTile(service: service),
               ),
-              const SizedBox(height: 10),
             ],
+            const SizedBox(height: 8),
             Row(
               children: [
                 const Expanded(
@@ -178,7 +189,7 @@ class HomeTab extends StatelessWidget {
                     'Latest News',
                     style: TextStyle(
                       color: AppTheme.primaryTextColor,
-                      fontSize: 22,
+                      fontSize: 20,
                       fontWeight: FontWeight.w700,
                     ),
                   ),
@@ -194,7 +205,7 @@ class HomeTab extends StatelessWidget {
                 ),
               ],
             ),
-            const SizedBox(height: 8),
+            const SizedBox(height: 6),
             if (viewModel.isLoadingNews)
               const Padding(
                 padding: EdgeInsets.symmetric(vertical: 20),
@@ -225,16 +236,6 @@ class HomeTab extends StatelessWidget {
               ...viewModel.latestNews.map((item) => NewsPreviewTile(item: item)),
               const SizedBox(height: 8),
             ],
-            const Text(
-              'Explore Services',
-              style: TextStyle(
-                color: AppTheme.primaryTextColor,
-                fontSize: 22,
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-            const SizedBox(height: 14),
-            ...viewModel.services.map((service) => ServiceTile(service: service)),
           ],
         ],
       ),
@@ -265,30 +266,30 @@ class NewsPreviewTile extends StatelessWidget {
     return Material(
       color: Colors.transparent,
       child: InkWell(
-        borderRadius: BorderRadius.circular(22),
+        borderRadius: BorderRadius.circular(18),
         onTap: _openNews,
         child: Container(
-          margin: const EdgeInsets.only(bottom: 12),
+          margin: const EdgeInsets.only(bottom: 10),
           decoration: BoxDecoration(
             color: Colors.white,
-            borderRadius: BorderRadius.circular(22),
+            borderRadius: BorderRadius.circular(18),
             boxShadow: const [
               BoxShadow(
                 color: AppTheme.cardShadowColor,
-                blurRadius: 16,
-                offset: Offset(0, 8),
+                blurRadius: 14,
+                offset: Offset(0, 6),
               ),
             ],
           ),
           child: Padding(
-            padding: const EdgeInsets.all(12),
+            padding: const EdgeInsets.all(10),
             child: Row(
               children: [
                 ClipRRect(
-                  borderRadius: BorderRadius.circular(16),
+                  borderRadius: BorderRadius.circular(14),
                   child: _NewsPreviewImage(imageUrl: item.imageUrl),
                 ),
-                const SizedBox(width: 12),
+                const SizedBox(width: 10),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -299,20 +300,20 @@ class NewsPreviewTile extends StatelessWidget {
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(
                           color: AppTheme.primaryTextColor,
-                          fontSize: 16,
+                          fontSize: 15,
                           fontWeight: FontWeight.w700,
                           height: 1.3,
                         ),
                       ),
                       if (item.subtitle.isNotEmpty) ...[
-                        const SizedBox(height: 6),
+                        const SizedBox(height: 4),
                         Text(
                           item.subtitle,
                           maxLines: 2,
                           overflow: TextOverflow.ellipsis,
                           style: const TextStyle(
                             color: AppTheme.secondaryTextColor,
-                            fontSize: 13,
+                            fontSize: 12,
                             height: 1.4,
                           ),
                         ),
@@ -338,29 +339,29 @@ class _NewsPreviewImage extends StatelessWidget {
   Widget build(BuildContext context) {
     if (imageUrl.isEmpty) {
       return const SizedBox(
-        width: 42,
-        height: 42,
+        width: 34,
+        height: 34,
         child: Icon(
           Icons.campaign_rounded,
           color: AppTheme.seedColor,
-          size: 36,
+          size: 28,
         ),
       );
     }
 
     return Image.network(
       imageUrl,
-      width: 88,
-      height: 88,
+      width: 72,
+      height: 72,
       fit: BoxFit.cover,
       errorBuilder: (context, error, stackTrace) {
         return const SizedBox(
-          width: 42,
-          height: 42,
+          width: 34,
+          height: 34,
           child: Icon(
             Icons.campaign_rounded,
             color: AppTheme.seedColor,
-            size: 36,
+            size: 28,
           ),
         );
       },
@@ -378,7 +379,7 @@ class ServiceTile extends StatelessWidget {
     return Material(
       color: Colors.transparent,
       child: InkWell(
-        borderRadius: BorderRadius.circular(22),
+        borderRadius: BorderRadius.circular(18),
         onTap: () {
           Navigator.pushNamed(
             context,
@@ -387,27 +388,27 @@ class ServiceTile extends StatelessWidget {
           );
         },
         child: Container(
-          margin: const EdgeInsets.only(bottom: 12),
+          margin: const EdgeInsets.only(bottom: 10),
           decoration: BoxDecoration(
             color: Colors.white,
-            borderRadius: BorderRadius.circular(22),
+            borderRadius: BorderRadius.circular(18),
             boxShadow: const [
               BoxShadow(
                 color: AppTheme.cardShadowColor,
-                blurRadius: 16,
-                offset: Offset(0, 8),
+                blurRadius: 14,
+                offset: Offset(0, 6),
               ),
             ],
           ),
           child: Padding(
-            padding: const EdgeInsets.all(12),
+            padding: const EdgeInsets.all(10),
             child: Row(
               children: [
                 Container(
-                  width: 78,
-                  height: 78,
+                  width: 64,
+                  height: 64,
                   decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(18),
+                    borderRadius: BorderRadius.circular(14),
                     gradient: LinearGradient(
                       colors: service.colors,
                       begin: Alignment.topLeft,
@@ -417,11 +418,11 @@ class ServiceTile extends StatelessWidget {
                   child: Stack(
                     children: [
                       Positioned(
-                        top: 12,
-                        right: 12,
+                        top: 10,
+                        right: 10,
                         child: Container(
-                          width: 18,
-                          height: 18,
+                          width: 14,
+                          height: 14,
                           decoration: BoxDecoration(
                             color: Colors.white.withValues(alpha: 0.18),
                             shape: BoxShape.circle,
@@ -432,13 +433,13 @@ class ServiceTile extends StatelessWidget {
                         child: Icon(
                           service.icon,
                           color: Colors.white,
-                          size: 32,
+                          size: 26,
                         ),
                       ),
                     ],
                   ),
                 ),
-                const SizedBox(width: 12),
+                const SizedBox(width: 10),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -448,16 +449,16 @@ class ServiceTile extends StatelessWidget {
                         service.title,
                         style: const TextStyle(
                           color: AppTheme.primaryTextColor,
-                          fontSize: 16,
+                          fontSize: 15,
                           fontWeight: FontWeight.w700,
                         ),
                       ),
-                      const SizedBox(height: 4),
+                      const SizedBox(height: 3),
                       Text(
                         service.description,
                         style: const TextStyle(
                           color: AppTheme.secondaryTextColor,
-                          fontSize: 13,
+                          fontSize: 12,
                           height: 1.3,
                         ),
                       ),

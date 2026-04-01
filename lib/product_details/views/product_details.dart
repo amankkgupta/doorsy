@@ -24,6 +24,7 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
 
   Future<Map<String, dynamic>>? _productFuture;
   String? _productId;
+  dynamic _productAmount;
 
   @override
   void didChangeDependencies() {
@@ -35,6 +36,7 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
     }
 
     _productId = service.productId;
+    _productAmount = null;
     _productFuture = _fetchProductDetails(service.productId);
   }
 
@@ -45,7 +47,9 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
         .eq('product_id', productId)
         .single();
 
-    return Map<String, dynamic>.from(response);
+    final product = Map<String, dynamic>.from(response);
+    _productAmount = product['amount'];
+    return product;
   }
 
   List<String> _parseDocuments(dynamic value) {
@@ -90,7 +94,19 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
     return 'Rs. ${number.toStringAsFixed(2)}';
   }
 
-  void _showApplyDialog(BuildContext context, ServiceItem service) {
+  bool _isFreeProduct(dynamic value) {
+    final amount = num.tryParse(value?.toString().trim() ?? '');
+    if (amount == null) {
+      return false;
+    }
+    return amount <= 0;
+  }
+
+  void _showApplyDialog(
+    BuildContext context,
+    ServiceItem service, {
+    required bool isFreeProduct,
+  }) {
     showDialog<void>(
       context: context,
       builder: (dialogContext) {
@@ -134,6 +150,15 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
                 isLoading = true;
                 errorMessage = null;
               });
+
+              if (!isFreeProduct) {
+                setState(() {
+                  isLoading = false;
+                  errorMessage =
+                      'Paid service flow will be added separately.';
+                });
+                return;
+              }
 
               try {
                 final userId = Supabase.instance.client.auth.currentUser?.id;
@@ -444,8 +469,10 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
                                         ),
                                       ),
                                     )
-                                  : const Text(
-                                      'Pay for the service',
+                                  : Text(
+                                      isFreeProduct
+                                          ? 'Apply for free'
+                                          : 'Pay for the service',
                                       style: TextStyle(
                                         fontSize: 15,
                                         fontWeight: FontWeight.w700,
@@ -476,7 +503,11 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
         child: SizedBox(
           height: 54,
           child: ElevatedButton(
-            onPressed: () => _showApplyDialog(context, service),
+            onPressed: () => _showApplyDialog(
+              context,
+              service,
+              isFreeProduct: _isFreeProduct(_productAmount),
+            ),
             style: ElevatedButton.styleFrom(
               backgroundColor: AppTheme.seedColor,
               foregroundColor: Colors.white,
@@ -518,6 +549,7 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
           }
 
           final product = snapshot.data!;
+          final isFreeProduct = _isFreeProduct(product['amount']);
           final description = (product['product_description'] ?? '')
               .toString()
               .trim();
