@@ -46,19 +46,23 @@ class AuthViewModel extends ChangeNotifier {
   Future<void> _bootstrapAuth() async {
     try {
       _user = _supabase.auth.currentSession?.user ?? _supabase.auth.currentUser;
+
+      if (_user != null) {
+        return;
+      }
+
       await _initializeGoogleSignIn();
 
-      if (_user == null) {
-        final GoogleSignInAccount? googleUser =
-            await _googleSignIn.attemptLightweightAuthentication();
+      final GoogleSignInAccount? googleUser =
+          await _googleSignIn.attemptLightweightAuthentication();
 
-        if (googleUser != null) {
-          await _signInToSupabaseWithGoogleUser(googleUser);
-        }
+      if (googleUser != null) {
+        await _signInToSupabaseWithGoogleUser(googleUser);
       }
     } catch (e) {
       debugPrint('Auth bootstrap failed: $e');
     } finally {
+      _user = _supabase.auth.currentSession?.user ?? _supabase.auth.currentUser ?? _user;
       _hasCompletedBootstrap = true;
       _isInitializing = false;
       notifyListeners();
@@ -98,7 +102,6 @@ class AuthViewModel extends ChangeNotifier {
         serverClientId: AppConstants.googleWebClientId,
       );
       _isGoogleInitialized = true;
-      await _googleSignIn.attemptLightweightAuthentication();
     } catch (_) {
       _errorMessage = 'Google Sign-In is not configured correctly.';
     }
