@@ -6,4 +6,5 @@ class AppConstants {
   static const String cashfreeVerifyOrder = "verify-cashfree-payment";
   static const bool cashfreeUseSandbox = false;
   static const String policyUrl = "https://devhopperspolicy.blogspot.com/2026/04/privacy-policy-for-doorstep.html?m=1";
+  static const String refundPolicyUrl = "https://devhopperspolicy.blogspot.com/2026/04/refunds-cancellations-policy-effective.html?m=1";
 }
