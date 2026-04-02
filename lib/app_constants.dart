@@ -5,5 +5,5 @@ class AppConstants {
   static const String googleWebClientId = "67077930781-q33qsvvipqr5flcvdkhtm2csl5hosom8.apps.googleusercontent.com";
   static const String cashfreeCreateOrder = "create-cashfree-order";
   static const String cashfreeVerifyOrder = "verify-cashfree-payment";
-  static const bool cashfreeUseSandbox = true;
+  static const bool cashfreeUseSandbox = false;
 }
