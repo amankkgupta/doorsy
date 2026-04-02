@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import 'package:doorsy/app_constants.dart';
 import 'package:doorsy/app_routes.dart';
 import 'package:doorsy/app_theme.dart';
 import 'package:doorsy/auth/viewmodels/auth_view_model.dart';
@@ -268,6 +269,7 @@ class _SignedInProfile extends StatelessWidget {
               child: _ProfileMenuTile(
                 title: item.title,
                 icon: item.icon,
+                onTap: () => _openExternalUrl(AppConstants.policyUrl),
               ),
             ),
           ),
@@ -306,6 +308,15 @@ class _SignedInProfile extends StatelessWidget {
         ],
       ),
     );
+  }
+
+  static Future<void> _openExternalUrl(String value) async {
+    final uri = Uri.tryParse(value);
+    if (uri == null) {
+      return;
+    }
+
+    await launchUrl(uri, mode: LaunchMode.externalApplication);
   }
 }
 
