@@ -6,8 +6,8 @@ import 'package:flutter_cashfree_pg_sdk/api/cftheme/cftheme.dart';
 import 'package:flutter_cashfree_pg_sdk/utils/cfenums.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
-import 'package:doorstep/app_constants.dart';
-import 'package:doorstep/payments/models/cashfree_order_session.dart';
+import 'package:doorsy/app_constants.dart';
+import 'package:doorsy/payments/models/cashfree_order_session.dart';
 
 class CashfreePaymentService {
   CashfreePaymentService._();

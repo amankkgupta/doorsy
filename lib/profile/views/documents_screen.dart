@@ -1,10 +1,8 @@
-import 'dart:math';
-
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:url_launcher/url_launcher.dart';
 
-import 'package:doorstep/app_theme.dart';
+import 'package:doorsy/app_theme.dart';
 
 class DocumentsScreen extends StatefulWidget {
   const DocumentsScreen({super.key});

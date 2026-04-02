@@ -7,11 +7,11 @@ import 'package:provider/provider.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:url_launcher/url_launcher.dart';
 
-import 'package:doorstep/app_routes.dart';
-import 'package:doorstep/app_theme.dart';
-import 'package:doorstep/auth/viewmodels/auth_view_model.dart';
-import 'package:doorstep/home/models/news_item.dart';
-import 'package:doorstep/profile/views/profile_tab.dart';
+import 'package:doorsy/app_routes.dart';
+import 'package:doorsy/app_theme.dart';
+import 'package:doorsy/auth/viewmodels/auth_view_model.dart';
+import 'package:doorsy/home/models/news_item.dart';
+import 'package:doorsy/profile/views/profile_tab.dart';
 
 import '../models/service_item.dart';
 import '../viewmodels/home_view_model.dart';
@@ -109,7 +109,7 @@ class HomeTab extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  'Doorstep',
+                  'Doorsy',
                   style: TextStyle(
                     color: Colors.white,
                     fontSize: 21,

@@ -1,4 +1,4 @@
-package com.devhoppers.doorstep
+package com.devhoppers.doorsy
 
 import io.flutter.embedding.android.FlutterActivity
 

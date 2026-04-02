@@ -90,12 +90,12 @@ BEGIN
         BLOCK "040904e4"
         BEGIN
             VALUE "CompanyName", "com.example" "\0"
-            VALUE "FileDescription", "doorstep" "\0"
+            VALUE "FileDescription", "Doorsy" "\0"
             VALUE "FileVersion", VERSION_AS_STRING "\0"
-            VALUE "InternalName", "doorstep" "\0"
+            VALUE "InternalName", "Doorsy" "\0"
             VALUE "LegalCopyright", "Copyright (C) 2026 com.example. All rights reserved." "\0"
-            VALUE "OriginalFilename", "doorstep.exe" "\0"
-            VALUE "ProductName", "doorstep" "\0"
+            VALUE "OriginalFilename", "doorsy.exe" "\0"
+            VALUE "ProductName", "Doorsy" "\0"
             VALUE "ProductVersion", VERSION_AS_STRING "\0"
         END
     END

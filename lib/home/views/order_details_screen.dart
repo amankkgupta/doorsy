@@ -5,7 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
-import 'package:doorstep/app_theme.dart';
+import 'package:doorsy/app_theme.dart';
 
 class OrderDetailsScreen extends StatefulWidget {
   const OrderDetailsScreen({super.key});
@@ -16,7 +16,7 @@ class OrderDetailsScreen extends StatefulWidget {
 
 class _OrderDetailsScreenState extends State<OrderDetailsScreen> {
   static const String _documentsBucket = 'documents';
-  static const String _downloadFolderName = 'Doorstep';
+  static const String _downloadFolderName = 'Doorsy';
 
   Future<Map<String, dynamic>>? _orderFuture;
   String? _orderId;

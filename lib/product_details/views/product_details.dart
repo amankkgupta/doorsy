@@ -4,10 +4,10 @@ import 'package:flutter_cashfree_pg_sdk/api/cferrorresponse/cferrorresponse.dart
 import 'package:provider/provider.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
-import 'package:doorstep/app_theme.dart';
-import 'package:doorstep/home/models/service_item.dart';
-import 'package:doorstep/home/viewmodels/home_view_model.dart';
-import 'package:doorstep/payments/services/cashfree_payment_service.dart';
+import 'package:doorsy/app_theme.dart';
+import 'package:doorsy/home/models/service_item.dart';
+import 'package:doorsy/home/viewmodels/home_view_model.dart';
+import 'package:doorsy/payments/services/cashfree_payment_service.dart';
 
 class ProductDetailsScreen extends StatefulWidget {
   const ProductDetailsScreen({super.key});

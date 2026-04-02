@@ -2,9 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 
-import 'package:doorstep/app_routes.dart';
-import 'package:doorstep/app_theme.dart';
-import 'package:doorstep/auth/viewmodels/auth_view_model.dart';
+import 'package:doorsy/app_routes.dart';
+import 'package:doorsy/app_theme.dart';
+import 'package:doorsy/auth/viewmodels/auth_view_model.dart';
 
 class ProfileTab extends StatelessWidget {
   const ProfileTab({super.key});

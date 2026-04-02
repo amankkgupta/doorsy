@@ -1,11 +1,11 @@
-import 'package:doorstep/app_constants.dart';
+import 'package:doorsy/app_constants.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
-import 'package:doorstep/app_routes.dart';
-import 'package:doorstep/app_theme.dart';
-import 'package:doorstep/providers.dart';
+import 'package:doorsy/app_routes.dart';
+import 'package:doorsy/app_theme.dart';
+import 'package:doorsy/providers.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -26,7 +26,7 @@ class MyApp extends StatelessWidget {
     return MultiProvider(
       providers: AppProviders.providers,
       child: MaterialApp(
-        title: 'Doorstep',
+        title: 'Doorsy',
         theme: AppTheme.lightTheme,
         debugShowCheckedModeBanner: false,
         initialRoute: AppRoutes.splash,

@@ -4,7 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
-import 'package:doorstep/app_constants.dart';
+import 'package:doorsy/app_constants.dart';
 
 class AuthViewModel extends ChangeNotifier {
   AuthViewModel() {

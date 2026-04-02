@@ -2,8 +2,9 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
-import 'package:doorstep/app_routes.dart';
-import 'package:doorstep/app_theme.dart';
+import 'package:doorsy/assets.dart';
+import 'package:doorsy/app_routes.dart';
+import 'package:doorsy/app_theme.dart';
 
 class SplashScreen extends StatefulWidget {
   const SplashScreen({super.key});
@@ -59,22 +60,19 @@ class _SplashScreenState extends State<SplashScreen> {
                     width: 122,
                     height: 122,
                     decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      color: Colors.white.withValues(alpha: 0.14),
-                      border: Border.all(
-                        color: Colors.white.withValues(alpha: 0.22),
-                        width: 1.2,
-                      ),
+                      borderRadius: BorderRadius.circular(28),
                     ),
-                    child: const Icon(
-                      Icons.home_work_rounded,
-                      size: 58,
-                      color: Colors.white,
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(28),
+                      child: Image.asset(
+                        AppAssets.logo,
+                        fit: BoxFit.cover,
+                      ),
                     ),
                   ),
                   const SizedBox(height: 28),
                   const Text(
-                    'Doorstep',
+                    'Doorsy',
                     style: TextStyle(
                       color: Colors.white,
                       fontSize: 36,

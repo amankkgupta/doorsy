@@ -1,11 +1,11 @@
 import 'package:flutter/material.dart';
 
-import 'package:doorstep/home/views/home_screen.dart';
-import 'package:doorstep/home/views/latest_news_screen.dart';
-import 'package:doorstep/home/views/order_details_screen.dart';
-import 'package:doorstep/profile/views/documents_screen.dart';
-import 'package:doorstep/product_details/views/product_details.dart';
-import 'package:doorstep/splash_screen.dart';
+import 'package:doorsy/home/views/home_screen.dart';
+import 'package:doorsy/home/views/latest_news_screen.dart';
+import 'package:doorsy/home/views/order_details_screen.dart';
+import 'package:doorsy/profile/views/documents_screen.dart';
+import 'package:doorsy/product_details/views/product_details.dart';
+import 'package:doorsy/splash_screen.dart';
 
 class AppRoutes {
   static const splash = '/';

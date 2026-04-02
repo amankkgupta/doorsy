@@ -2,8 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:url_launcher/url_launcher.dart';
 
-import 'package:doorstep/app_theme.dart';
-import 'package:doorstep/home/models/news_item.dart';
+import 'package:doorsy/app_theme.dart';
+import 'package:doorsy/home/models/news_item.dart';
 
 class LatestNewsScreen extends StatefulWidget {
   const LatestNewsScreen({super.key});
