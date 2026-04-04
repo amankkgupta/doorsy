@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:doorsy/app_constants.dart';
+import 'package:doorsy/assets.dart';
 import 'package:doorsy/app_routes.dart';
 import 'package:doorsy/app_theme.dart';
 import 'package:doorsy/auth/viewmodels/auth_view_model.dart';
@@ -71,6 +72,9 @@ class _SignedOutProfile extends StatelessWidget {
 
   final AuthViewModel authViewModel;
 
+  static const List<({String title, IconData icon, String url})> _profileItems =
+      _SignedInProfile._profileItems;
+
   @override
   Widget build(BuildContext context) {
     return Container(
@@ -90,33 +94,6 @@ class _SignedOutProfile extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Container(
-            width: 82,
-            height: 82,
-            decoration: const BoxDecoration(
-              shape: BoxShape.circle,
-              gradient: LinearGradient(
-                colors: [AppTheme.seedColor, AppTheme.splashLight],
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-              ),
-            ),
-            child: const Icon(
-              Icons.person_rounded,
-              color: Colors.white,
-              size: 38,
-            ),
-          ),
-          const SizedBox(height: 20),
-          const Text(
-            'Profile',
-            style: TextStyle(
-              color: AppTheme.primaryTextColor,
-              fontSize: 26,
-              fontWeight: FontWeight.w700,
-            ),
-          ),
-          const SizedBox(height: 10),
           const Text(
             'Sign in with Google to manage your profile, track orders, and continue applications.',
             style: TextStyle(
@@ -126,6 +103,117 @@ class _SignedOutProfile extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 24),
+          DecoratedBox(
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(18),
+              boxShadow: const [
+                BoxShadow(
+                  color: Color(0x12000000),
+                  blurRadius: 12,
+                  offset: Offset(0, 4),
+                ),
+              ],
+            ),
+            child: SizedBox(
+              width: double.infinity,
+              height: 54,
+              child: OutlinedButton(
+                onPressed: !authViewModel.isLoading
+                    ? authViewModel.signInWithGoogle
+                    : null,
+                style: OutlinedButton.styleFrom(
+                  backgroundColor: Colors.white,
+                  foregroundColor: const Color(0xFF1F1F1F),
+                  side: const BorderSide(color: Color(0xFFDADCE0)),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(18),
+                  ),
+                ),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    if (authViewModel.isLoading)
+                      const SizedBox(
+                        width: 20,
+                        height: 20,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2.4,
+                          valueColor: AlwaysStoppedAnimation<Color>(
+                            Color(0xFF5F6368),
+                          ),
+                        ),
+                      )
+                    else
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(4),
+                        child: Image.asset(
+                          AppAssets.googleLogo,
+                          width: 22,
+                          height: 22,
+                          fit: BoxFit.contain,
+                        ),
+                      ),
+                    const SizedBox(width: 12),
+                    Text(
+                      authViewModel.isLoading
+                          ? 'Starting...'
+                          : 'Sign in with Google',
+                      style: const TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w600,
+                        color: Color(0xFF1F1F1F),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(height: 12),
+          const Center(
+            child: Text(
+              'By continuing, you agree to our privacy policy and terms and conditions.',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                color: AppTheme.secondaryTextColor,
+                fontSize: 13,
+                height: 1.5,
+              ),
+            ),
+          ),
+          const SizedBox(height: 20),
+          ..._profileItems.map(
+            (item) => Padding(
+              padding: const EdgeInsets.only(bottom: 12),
+              child: _ProfileMenuTile(
+                title: item.title,
+                icon: item.icon,
+                onTap: () => _SignedInProfile._openExternalUrl(item.url),
+              ),
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.only(bottom: 12),
+            child: _ProfileMenuTile(
+              title: 'Contact Us',
+              icon: Icons.support_agent_rounded,
+              onTap: () => Navigator.pushNamed(
+                context,
+                AppRoutes.contactUs,
+              ),
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.only(bottom: 12),
+            child: _ProfileMenuTile(
+              title: 'About Us',
+              icon: Icons.info_outline_rounded,
+              onTap: () => Navigator.pushNamed(
+                context,
+                AppRoutes.aboutUs,
+              ),
+            ),
+          ),
           if (authViewModel.errorMessage != null) ...[
             const SizedBox(height: 16),
             Text(
@@ -136,40 +224,6 @@ class _SignedOutProfile extends StatelessWidget {
               ),
             ),
           ],
-          const SizedBox(height: 22),
-          SizedBox(
-            width: double.infinity,
-            height: 54,
-            child: ElevatedButton.icon(
-              onPressed: !authViewModel.isLoading
-                  ? authViewModel.signInWithGoogle
-                  : null,
-              style: ElevatedButton.styleFrom(
-                backgroundColor: AppTheme.seedColor,
-                foregroundColor: Colors.white,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(18),
-                ),
-              ),
-              icon: authViewModel.isLoading
-                  ? const SizedBox(
-                      width: 20,
-                      height: 20,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2.4,
-                        valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
-                      ),
-                    )
-                  : const Icon(Icons.login_rounded),
-              label: Text(
-                authViewModel.isLoading ? 'Starting...' : 'Sign in with Google',
-                style: const TextStyle(
-                  fontSize: 15,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-            ),
-          ),
         ],
       ),
     );
@@ -324,6 +378,26 @@ class _SignedInProfile extends StatelessWidget {
                   )
                 : null,
             onTap: authViewModel.isLoading ? null : authViewModel.signOut,
+          ),
+          const SizedBox(height: 10),
+          Align(
+            alignment: Alignment.center,
+            child: TextButton(
+              onPressed: () => _openExternalUrl(
+                'mailto:${AppConstants.supportEmail}',
+              ),
+              style: TextButton.styleFrom(
+                padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
+                foregroundColor: AppTheme.secondaryTextColor,
+              ),
+              child: const Text(
+                'Request Account Deletion',
+                style: TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
           ),
           if (authViewModel.errorMessage != null) ...[
             const SizedBox(height: 16),

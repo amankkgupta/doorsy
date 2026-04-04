@@ -38,7 +38,7 @@ class _LatestNewsScreenState extends State<LatestNewsScreen> {
   }) async {
     final response = await Supabase.instance.client
         .from('updates')
-        .select('title, subtitle, launch_url, image_url')
+        .select('title, created_at, launch_url, image_url')
         .order('created_at', ascending: false)
         .range(from, to);
 
@@ -275,8 +275,39 @@ class _NewsTile extends StatelessWidget {
   final NewsItem item;
   final VoidCallback onTap;
 
+  String _formatDate(String value) {
+    if (value.trim().isEmpty) {
+      return '';
+    }
+
+    final dateTime = DateTime.tryParse(value);
+    if (dateTime == null) {
+      return value;
+    }
+
+    final local = dateTime.toLocal();
+    const months = [
+      'Jan',
+      'Feb',
+      'Mar',
+      'Apr',
+      'May',
+      'Jun',
+      'Jul',
+      'Aug',
+      'Sep',
+      'Oct',
+      'Nov',
+      'Dec',
+    ];
+
+    return '${local.day} ${months[local.month - 1]} ${local.year}';
+  }
+
   @override
   Widget build(BuildContext context) {
+    final formattedDate = _formatDate(item.createdAt);
+
     return Material(
       color: Colors.transparent,
       child: InkWell(
@@ -319,10 +350,10 @@ class _NewsTile extends StatelessWidget {
                           height: 1.3,
                         ),
                       ),
-                      if (item.subtitle.isNotEmpty) ...[
+                      if (formattedDate.isNotEmpty) ...[
                         const SizedBox(height: 6),
                         Text(
-                          item.subtitle,
+                          formattedDate,
                           maxLines: 2,
                           overflow: TextOverflow.ellipsis,
                           style: const TextStyle(

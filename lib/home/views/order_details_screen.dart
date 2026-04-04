@@ -355,15 +355,13 @@ class _OrderDetailsScreenState extends State<OrderDetailsScreen> {
                       Container(
                         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
                         decoration: BoxDecoration(
-                          color: Colors.white.withValues(alpha: 0.16),
+                          color: statusColor.withValues(alpha: 0.12),
                           borderRadius: BorderRadius.circular(999),
                         ),
                         child: Text(
                           status,
                           style: TextStyle(
-                            color: statusColor == AppTheme.seedColor
-                                ? Colors.white
-                                : statusColor,
+                            color: statusColor,
                             fontSize: 12,
                             fontWeight: FontWeight.w700,
                           ),

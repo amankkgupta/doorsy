@@ -183,7 +183,7 @@ class HomeViewModel extends ChangeNotifier {
     try {
       final response = await Supabase.instance.client
           .from('updates')
-          .select('title, subtitle, launch_url, image_url')
+          .select('title, created_at, launch_url, image_url')
           .order('created_at', ascending: false)
           .range(0, 2);
 

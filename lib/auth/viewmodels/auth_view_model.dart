@@ -5,6 +5,7 @@ import 'package:google_sign_in/google_sign_in.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'package:doorsy/app_constants.dart';
+import 'package:doorsy/notifications/notification_service.dart';
 
 class AuthViewModel extends ChangeNotifier {
   AuthViewModel() {
@@ -46,19 +47,6 @@ class AuthViewModel extends ChangeNotifier {
   Future<void> _bootstrapAuth() async {
     try {
       _user = _supabase.auth.currentSession?.user ?? _supabase.auth.currentUser;
-
-      if (_user != null) {
-        return;
-      }
-
-      await _initializeGoogleSignIn();
-
-      final GoogleSignInAccount? googleUser =
-          await _googleSignIn.attemptLightweightAuthentication();
-
-      if (googleUser != null) {
-        await _signInToSupabaseWithGoogleUser(googleUser);
-      }
     } catch (e) {
       debugPrint('Auth bootstrap failed: $e');
     } finally {
@@ -158,13 +146,14 @@ class AuthViewModel extends ChangeNotifier {
       );
 
       await _signInToSupabaseWithGoogleUser(googleUser);
+      await NotificationService.requestPermissionAfterSignIn();
       _errorMessage = null;
     } on AuthException catch (error) {
       debugPrint('Supabase auth error: $error');
       _errorMessage = error.message;
     } on GoogleSignInException catch (error) {
       debugPrint('Google sign-in error: $error');
-      _errorMessage = error.description ?? 'Google sign in failed.';
+      _errorMessage = 'Sign in failed. Please try again.';
     } catch (e) {
       debugPrint('Unexpected auth error: $e');
       _errorMessage = 'Unable to sign in with Google right now.';

@@ -2,17 +2,18 @@ import 'dart:async';
 
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
-import 'package:flutter/foundation.dart';
+
+import 'package:doorsy/app_logger.dart';
 
 @pragma('vm:entry-point')
 Future<void> firebaseMessagingBackgroundHandler(RemoteMessage message) async {
   try {
     await Firebase.initializeApp();
-    debugPrint(
+    AppLogger.log(
       'FCM background message: ${message.messageId ?? 'no-message-id'}',
     );
-    debugPrint('FCM background title: ${message.notification?.title ?? ''}');
-    debugPrint('FCM background body: ${message.notification?.body ?? ''}');
+    AppLogger.log('FCM background title: ${message.notification?.title ?? ''}');
+    AppLogger.log('FCM background body: ${message.notification?.body ?? ''}');
   } catch (_) {}
 }
 
@@ -21,6 +22,7 @@ class NotificationService {
 
   static final FirebaseMessaging _messaging = FirebaseMessaging.instance;
   static bool _isInitialized = false;
+  static bool _hasConfiguredMessaging = false;
   static StreamSubscription<String>? _tokenSubscription;
   static StreamSubscription<RemoteMessage>? _foregroundSubscription;
   static StreamSubscription<RemoteMessage>? _openedAppSubscription;
@@ -34,6 +36,18 @@ class NotificationService {
       await Firebase.initializeApp();
       FirebaseMessaging.onBackgroundMessage(firebaseMessagingBackgroundHandler);
 
+      _isInitialized = true;
+    } catch (error) {
+      AppLogger.log('FCM initialization skipped: $error');
+    }
+  }
+
+  static Future<void> requestPermissionAfterSignIn() async {
+    if (!_isInitialized) {
+      await initialize();
+    }
+
+    try {
       final settings = await _messaging.requestPermission(
         alert: true,
         announcement: false,
@@ -44,9 +58,15 @@ class NotificationService {
         sound: true,
       );
 
-      if (settings.authorizationStatus == AuthorizationStatus.authorized ||
-          settings.authorizationStatus == AuthorizationStatus.provisional) {
-        await _messaging.setAutoInitEnabled(true);
+      if (settings.authorizationStatus != AuthorizationStatus.authorized &&
+          settings.authorizationStatus != AuthorizationStatus.provisional) {
+        return;
+      }
+
+      await _messaging.setAutoInitEnabled(true);
+
+      if (_hasConfiguredMessaging) {
+        return;
       }
 
       await _messaging.setForegroundNotificationPresentationOptions(
@@ -57,34 +77,34 @@ class NotificationService {
 
       final token = await _messaging.getToken();
       if (token != null && token.isNotEmpty) {
-        debugPrint('FCM token: $token');
+        AppLogger.log('FCM token: $token');
       }
 
       _tokenSubscription = _messaging.onTokenRefresh.listen((token) {
-        debugPrint('FCM token refreshed: $token');
+        AppLogger.log('FCM token refreshed: $token');
       });
 
       _foregroundSubscription = FirebaseMessaging.onMessage.listen((message) {
-        debugPrint(
+        AppLogger.log(
           'FCM foreground message: ${message.messageId ?? 'no-message-id'}',
         );
-        debugPrint('FCM foreground title: ${message.notification?.title ?? ''}');
-        debugPrint('FCM foreground body: ${message.notification?.body ?? ''}');
+        AppLogger.log('FCM foreground title: ${message.notification?.title ?? ''}');
+        AppLogger.log('FCM foreground body: ${message.notification?.body ?? ''}');
       });
 
       _openedAppSubscription = FirebaseMessaging.onMessageOpenedApp.listen((
         message,
       ) {
-        debugPrint(
+        AppLogger.log(
           'FCM notification opened: ${message.messageId ?? 'no-message-id'}',
         );
-        debugPrint('FCM opened title: ${message.notification?.title ?? ''}');
-        debugPrint('FCM opened body: ${message.notification?.body ?? ''}');
+        AppLogger.log('FCM opened title: ${message.notification?.title ?? ''}');
+        AppLogger.log('FCM opened body: ${message.notification?.body ?? ''}');
       });
 
-      _isInitialized = true;
+      _hasConfiguredMessaging = true;
     } catch (error) {
-      debugPrint('FCM initialization skipped: $error');
+      AppLogger.log('FCM permission request skipped: $error');
     }
   }
 

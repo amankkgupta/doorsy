@@ -179,9 +179,10 @@ class _HomeTabState extends State<HomeTab> {
                 SizedBox(
                   height: 42,
                   child: ElevatedButton(
-                    onPressed: authViewModel.isLoading || authViewModel.isInitializing
-                        ? null
-                        : authViewModel.signInWithGoogle,
+                    onPressed: () => Navigator.pushNamed(
+                      context,
+                      AppRoutes.profile,
+                    ),
                     style: ElevatedButton.styleFrom(
                       backgroundColor: AppTheme.seedColor,
                       foregroundColor: Colors.white,
@@ -582,6 +583,32 @@ class InfoTab extends StatelessWidget {
                     color: AppTheme.secondaryTextColor,
                     fontSize: 15,
                     height: 1.5,
+                  ),
+                ),
+                const SizedBox(height: 22),
+                SizedBox(
+                  width: double.infinity,
+                  height: 52,
+                  child: ElevatedButton(
+                    onPressed: () => Navigator.pushNamed(
+                      context,
+                      AppRoutes.profile,
+                    ),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: AppTheme.seedColor,
+                      foregroundColor: Colors.white,
+                      elevation: 0,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(18),
+                      ),
+                    ),
+                    child: const Text(
+                      'Login',
+                      style: TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
                   ),
                 ),
               ],

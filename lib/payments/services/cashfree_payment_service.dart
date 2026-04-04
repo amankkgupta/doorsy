@@ -6,6 +6,7 @@ import 'package:flutter_cashfree_pg_sdk/api/cftheme/cftheme.dart';
 import 'package:flutter_cashfree_pg_sdk/utils/cfenums.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import 'package:doorsy/app_logger.dart';
 import 'package:doorsy/app_constants.dart';
 import 'package:doorsy/payments/models/cashfree_order_session.dart';
 
@@ -14,7 +15,6 @@ class CashfreePaymentService {
 
   static final CFPaymentGatewayService gateway = CFPaymentGatewayService();
   static final SupabaseClient _client = Supabase.instance.client;
-
 
   static Future<CashfreeOrderSession> createOrderSession({
     required String customerId,
@@ -36,7 +36,7 @@ class CashfreePaymentService {
     if (response.status != 200 && response.status != 201) {
       throw Exception('Unable to create Cashfree order.');
     }
-    print(response.data);
+    AppLogger.log(response.data.toString());
 
     final payload = Map<String, dynamic>.from(response.data as Map);
     return CashfreeOrderSession.fromMap(payload);
@@ -47,7 +47,7 @@ class CashfreePaymentService {
       throw Exception('Cashfree verify order URL is not configured.');
     }
     final response = await _client.functions.invoke(AppConstants.cashfreeVerifyOrder, body: {'order_id': orderId},);
-    print("aman ${response.data}");
+    AppLogger.log(response.data.toString());
 
     if (response.status != 200 && response.status != 201) {
       throw Exception('Unable to verify Cashfree payment.');
