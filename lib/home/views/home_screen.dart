@@ -1379,7 +1379,7 @@ class _RequirementTile extends StatelessWidget {
             .toString();
     final requirementType =
         (requirement['requirement_type'] ?? 'file').toString().toLowerCase();
-    final actionLabel = requirementType == 'text' ? 'Fix' : 'Upload';
+    final actionLabel = requirementType == 'text' ? 'Add' : 'Upload';
 
     return Container(
       margin: const EdgeInsets.only(bottom: 14),
