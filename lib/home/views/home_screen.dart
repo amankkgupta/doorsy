@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:file_picker/file_picker.dart';
@@ -5,15 +6,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import 'package:doorsy/app_routes.dart';
 import 'package:doorsy/app_theme.dart';
 import 'package:doorsy/auth/viewmodels/auth_view_model.dart';
-import 'package:doorsy/home/models/news_item.dart';
-import 'package:doorsy/profile/views/profile_tab.dart';
 
 import '../models/service_item.dart';
+import 'latest_news_screen.dart';
 import '../viewmodels/home_view_model.dart';
 
 class HomeScreen extends StatelessWidget {
@@ -28,7 +27,7 @@ class HomeScreen extends StatelessWidget {
           const SupportTab(),
           const ChatTab(),
           const OrdersTab(),
-          const ProfileTab(),
+          const LatestNewsScreen(isTab: true),
         ];
 
         return Scaffold(
@@ -61,9 +60,9 @@ class HomeScreen extends StatelessWidget {
                 label: 'Orders',
               ),
               NavigationDestination(
-                icon: Icon(Icons.person_outline_rounded),
-                selectedIcon: Icon(Icons.person_rounded),
-                label: 'Profile',
+                icon: Icon(Icons.newspaper_outlined),
+                selectedIcon: Icon(Icons.newspaper_rounded),
+                label: 'News',
               ),
             ],
             onDestinationSelected: viewModel.updateCurrentIndex,
@@ -74,61 +73,141 @@ class HomeScreen extends StatelessWidget {
   }
 }
 
-class HomeTab extends StatelessWidget {
+class HomeTab extends StatefulWidget {
   const HomeTab({super.key, required this.viewModel});
 
   final HomeViewModel viewModel;
 
   @override
-  Widget build(BuildContext context) {
-    final userId = context.watch<AuthViewModel>().user?.id;
+  State<HomeTab> createState() => _HomeTabState();
+}
+
+class _HomeTabState extends State<HomeTab> {
+  String? _lastSyncedUserId;
+  bool _hasRequestedBanners = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+
+    final authViewModel = context.watch<AuthViewModel>();
+    final userId = authViewModel.user?.id;
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!context.mounted) {
+      if (!mounted) {
         return;
       }
-      viewModel.syncProductsForUser(userId);
-      viewModel.syncLatestNewsPreview();
+
+      if (_lastSyncedUserId != userId) {
+        _lastSyncedUserId = userId;
+        widget.viewModel.syncProductsForUser(userId);
+      }
+
+      if (!_hasRequestedBanners) {
+        _hasRequestedBanners = true;
+        widget.viewModel.syncBanners();
+      }
     });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final authViewModel = context.watch<AuthViewModel>();
+    final userId = authViewModel.user?.id;
+    final avatarUrl = authViewModel.user?.userMetadata?['avatar_url']?.toString();
+    final viewModel = widget.viewModel;
 
     return SafeArea(
       child: ListView(
         padding: const EdgeInsets.fromLTRB(20, 18, 20, 24),
         children: [
-          Container(
-            padding: const EdgeInsets.all(16),
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(24),
-              gradient: const LinearGradient(
-                colors: [AppTheme.splashDark, Color(0xFF0E7895)],
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-              ),
-            ),
-            child: const Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
+          Row(
+            children: [
+              const Expanded(
+                child: Text(
                   'Doorsy',
                   style: TextStyle(
-                    color: Colors.white,
-                    fontSize: 21,
-                    fontWeight: FontWeight.w700,
+                    color: AppTheme.primaryTextColor,
+                    fontSize: 26,
+                    fontWeight: FontWeight.w800,
                   ),
                 ),
-                SizedBox(height: 4),
-                Text(
-                  'Services made easy and at your doorstep.',
-                  style: TextStyle(
-                    color: Color(0xFFE0F7FF),
-                    fontSize: 13,
-                    height: 1.4,
+              ),
+              if (authViewModel.isLoggedIn)
+                Material(
+                  color: Colors.transparent,
+                  child: InkWell(
+                    onTap: () => Navigator.pushNamed(
+                      context,
+                      AppRoutes.profile,
+                    ),
+                    borderRadius: BorderRadius.circular(24),
+                    child: Container(
+                      width: 44,
+                      height: 44,
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        borderRadius: BorderRadius.circular(22),
+                        border: Border.all(color: const Color(0xFFDCEBF1)),
+                      ),
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(22),
+                        child: avatarUrl != null && avatarUrl.isNotEmpty
+                            ? Image.network(
+                                avatarUrl,
+                                fit: BoxFit.cover,
+                                errorBuilder: (context, error, stackTrace) {
+                                  return const Icon(
+                                    Icons.person_rounded,
+                                    color: AppTheme.seedColor,
+                                    size: 24,
+                                  );
+                                },
+                              )
+                            : const Icon(
+                                Icons.person_rounded,
+                                color: AppTheme.seedColor,
+                                size: 24,
+                              ),
+                      ),
+                    ),
+                  ),
+                )
+              else
+                SizedBox(
+                  height: 42,
+                  child: ElevatedButton(
+                    onPressed: authViewModel.isLoading || authViewModel.isInitializing
+                        ? null
+                        : authViewModel.signInWithGoogle,
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: AppTheme.seedColor,
+                      foregroundColor: Colors.white,
+                      elevation: 0,
+                      padding: const EdgeInsets.symmetric(horizontal: 18),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(16),
+                      ),
+                    ),
+                    child: const Text(
+                      'Login',
+                      style: TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
                   ),
                 ),
-              ],
-            ),
+            ],
           ),
-          const SizedBox(height: 14),
+          const SizedBox(height: 16),
+          if(viewModel.bannerUrls.isNotEmpty) ...[
+            _HomeBannerCarousel(
+              key: ValueKey(viewModel.bannerUrls.join('|')),
+              bannerUrls: viewModel.bannerUrls,
+            ),
+            const SizedBox(height: 18),
+          ],
           if (viewModel.isLoadingProducts)
             const Padding(
               padding: EdgeInsets.only(top: 32),
@@ -156,18 +235,7 @@ class HomeTab extends StatelessWidget {
               ),
             )
           else ...[
-            const Text(
-              'Explore Services',
-              style: TextStyle(
-                color: AppTheme.primaryTextColor,
-                fontSize: 20,
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-            const SizedBox(height: 10),
-            ...viewModel.services.map((service) => ServiceTile(service: service)),
             if (viewModel.personalizedServices.isNotEmpty) ...[
-              const SizedBox(height: 8),
               const Text(
                 'For You',
                 style: TextStyle(
@@ -180,62 +248,18 @@ class HomeTab extends StatelessWidget {
               ...viewModel.personalizedServices.map(
                 (service) => ServiceTile(service: service),
               ),
-            ],
-            const SizedBox(height: 8),
-            Row(
-              children: [
-                const Expanded(
-                  child: Text(
-                    'Latest News',
-                    style: TextStyle(
-                      color: AppTheme.primaryTextColor,
-                      fontSize: 20,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                ),
-                TextButton(
-                  onPressed: () {
-                    Navigator.pushNamed(context, AppRoutes.latestNews);
-                  },
-                  child: const Text(
-                    'View All',
-                    style: TextStyle(fontWeight: FontWeight.w700),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 6),
-            if (viewModel.isLoadingNews)
-              const Padding(
-                padding: EdgeInsets.symmetric(vertical: 20),
-                child: Center(child: CircularProgressIndicator()),
-              )
-            else if (viewModel.newsError != null)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 18),
-                child: Column(
-                  children: [
-                    Text(
-                      viewModel.newsError!,
-                      style: const TextStyle(
-                        color: AppTheme.secondaryTextColor,
-                        fontSize: 15,
-                      ),
-                      textAlign: TextAlign.center,
-                    ),
-                    const SizedBox(height: 12),
-                    OutlinedButton(
-                      onPressed: viewModel.loadLatestNewsPreview,
-                      child: const Text('Retry'),
-                    ),
-                  ],
-                ),
-              )
-            else if (viewModel.latestNews.isNotEmpty) ...[
-              ...viewModel.latestNews.map((item) => NewsPreviewTile(item: item)),
               const SizedBox(height: 8),
             ],
+            const Text(
+              'Explore Services',
+              style: TextStyle(
+                color: AppTheme.primaryTextColor,
+                fontSize: 20,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            const SizedBox(height: 10),
+            ...viewModel.services.map((service) => ServiceTile(service: service)),
           ],
         ],
       ),
@@ -243,128 +267,139 @@ class HomeTab extends StatelessWidget {
   }
 }
 
-class NewsPreviewTile extends StatelessWidget {
-  const NewsPreviewTile({super.key, required this.item});
+class _HomeBannerCarousel extends StatefulWidget {
+  const _HomeBannerCarousel({
+    super.key,
+    required this.bannerUrls,
+  });
 
-  final NewsItem item;
-
-  Future<void> _openNews() async {
-    if (item.launchUrl.isEmpty) {
-      return;
-    }
-
-    final uri = Uri.tryParse(item.launchUrl);
-    if (uri == null) {
-      return;
-    }
-
-    await launchUrl(uri, mode: LaunchMode.externalApplication);
-  }
+  final List<String> bannerUrls;
 
   @override
-  Widget build(BuildContext context) {
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        borderRadius: BorderRadius.circular(18),
-        onTap: _openNews,
-        child: Container(
-          margin: const EdgeInsets.only(bottom: 10),
-          decoration: BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.circular(18),
-            boxShadow: const [
-              BoxShadow(
-                color: AppTheme.cardShadowColor,
-                blurRadius: 14,
-                offset: Offset(0, 6),
-              ),
-            ],
-          ),
-          child: Padding(
-            padding: const EdgeInsets.all(10),
-            child: Row(
-              children: [
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(14),
-                  child: _NewsPreviewImage(imageUrl: item.imageUrl),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        item.title,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          color: AppTheme.primaryTextColor,
-                          fontSize: 15,
-                          fontWeight: FontWeight.w700,
-                          height: 1.3,
-                        ),
-                      ),
-                      if (item.subtitle.isNotEmpty) ...[
-                        const SizedBox(height: 4),
-                        Text(
-                          item.subtitle,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            color: AppTheme.secondaryTextColor,
-                            fontSize: 12,
-                            height: 1.4,
-                          ),
-                        ),
-                      ],
-                    ],
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
+  State<_HomeBannerCarousel> createState() => _HomeBannerCarouselState();
 }
 
-class _NewsPreviewImage extends StatelessWidget {
-  const _NewsPreviewImage({required this.imageUrl});
+class _HomeBannerCarouselState extends State<_HomeBannerCarousel> {
+  late final PageController _pageController;
+  Timer? _autoScrollTimer;
+  int _currentIndex = 0;
 
-  final String imageUrl;
+  @override
+  void initState() {
+    super.initState();
+    _pageController = PageController(viewportFraction: 1);
+    _startAutoScroll();
+  }
+
+  @override
+  void didUpdateWidget(covariant _HomeBannerCarousel oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.bannerUrls.length != widget.bannerUrls.length) {
+      _currentIndex = 0;
+      if (_pageController.hasClients) {
+        _pageController.jumpToPage(0);
+      }
+      _startAutoScroll();
+    }
+  }
+
+  void _startAutoScroll() {
+    _autoScrollTimer?.cancel();
+    if (widget.bannerUrls.length <= 1) {
+      return;
+    }
+
+    _autoScrollTimer = Timer.periodic(const Duration(seconds: 4), (_) {
+      if (!mounted || !_pageController.hasClients) {
+        return;
+      }
+
+      final nextIndex = (_currentIndex + 1) % widget.bannerUrls.length;
+      _pageController.animateToPage(
+        nextIndex,
+        duration: const Duration(milliseconds: 350),
+        curve: Curves.easeInOut,
+      );
+    });
+  }
+
+  @override
+  void dispose() {
+    _autoScrollTimer?.cancel();
+    _pageController.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
-    if (imageUrl.isEmpty) {
-      return const SizedBox(
-        width: 34,
-        height: 34,
-        child: Icon(
-          Icons.campaign_rounded,
-          color: AppTheme.seedColor,
-          size: 28,
+    return Column(
+      children: [
+        LayoutBuilder(
+          builder: (context, constraints) {
+            final bannerHeight = constraints.maxWidth * 7 / 16;
+            return SizedBox(
+              height: bannerHeight,
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(20),
+                child: PageView.builder(
+                  controller: _pageController,
+                  itemCount: widget.bannerUrls.length,
+                  onPageChanged: (index) {
+                    if (!mounted) {
+                      return;
+                    }
+                    setState(() {
+                      _currentIndex = index;
+                    });
+                  },
+                  itemBuilder: (context, index) {
+                    final bannerUrl = widget.bannerUrls[index];
+                    return Container(
+                      color: Colors.white,
+                      child: Image.network(
+                        bannerUrl,
+                        fit: BoxFit.cover,
+                        errorBuilder: (context, error, stackTrace) {
+                          return Container(
+                            color: const Color(0xFFEAF5F9),
+                            alignment: Alignment.center,
+                            child: const Icon(
+                              Icons.image_outlined,
+                              color: AppTheme.seedColor,
+                              size: 42,
+                            ),
+                          );
+                        },
+                      ),
+                    );
+                  },
+                ),
+              ),
+            );
+          },
         ),
-      );
-    }
-
-    return Image.network(
-      imageUrl,
-      width: 72,
-      height: 72,
-      fit: BoxFit.cover,
-      errorBuilder: (context, error, stackTrace) {
-        return const SizedBox(
-          width: 34,
-          height: 34,
-          child: Icon(
-            Icons.campaign_rounded,
-            color: AppTheme.seedColor,
-            size: 28,
+        if (widget.bannerUrls.length > 1) ...[
+          const SizedBox(height: 10),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: List<Widget>.generate(widget.bannerUrls.length, (index) {
+              final isActive = index == _currentIndex;
+              return AnimatedContainer(
+                duration: const Duration(milliseconds: 220),
+                width: isActive ? 18 : 7,
+                height: 7,
+                margin: const EdgeInsets.symmetric(horizontal: 3),
+                decoration: BoxDecoration(
+                  color: isActive
+                      ? AppTheme.seedColor
+                      : const Color(0xFFC9DDE5),
+                  borderRadius: BorderRadius.circular(999),
+                ),
+              );
+            }),
           ),
-        );
-      },
+        ],
+      ],
     );
   }
 }
@@ -806,6 +841,7 @@ class _SupportTabState extends State<SupportTab> {
     bool isSubmitting = false;
     String? errorMessage;
     bool didSubmit = false;
+    bool hasAgreedToTerms = false;
 
     await showDialog<void>(
       context: parentContext,
@@ -825,6 +861,14 @@ class _SupportTabState extends State<SupportTab> {
                 if (!isTextRequirement && selectedFile == null) {
                   setDialogState(() {
                     errorMessage = 'Please choose a file before submitting.';
+                  });
+                  return;
+                }
+
+                if (!hasAgreedToTerms) {
+                  setDialogState(() {
+                    errorMessage =
+                        'Please agree to the terms and conditions to continue.';
                   });
                   return;
                 }
@@ -959,16 +1003,125 @@ class _SupportTabState extends State<SupportTab> {
                         ),
                         if (selectedFile != null) ...[
                           const SizedBox(height: 10),
-                          Text(
-                            selectedFile!.name,
-                            style: const TextStyle(
-                              color: AppTheme.primaryTextColor,
-                              fontSize: 14,
-                              fontWeight: FontWeight.w600,
+                          const Text(
+                            'Selected file',
+                            style: TextStyle(
+                              color: AppTheme.secondaryTextColor,
+                              fontSize: 12,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                          const SizedBox(height: 6),
+                          Container(
+                            width: double.infinity,
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 14,
+                              vertical: 12,
+                            ),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFFEAF5F9),
+                              borderRadius: BorderRadius.circular(14),
+                              border: Border.all(
+                                color: const Color(0xFFC9E1E9),
+                              ),
+                            ),
+                            child: Text(
+                              selectedFile!.name,
+                              style: const TextStyle(
+                                color: AppTheme.primaryTextColor,
+                                fontSize: 15,
+                                fontWeight: FontWeight.w700,
+                              ),
                             ),
                           ),
                         ],
                       ],
+                      const SizedBox(height: 18),
+                      Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.all(14),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFF6FBFD),
+                          borderRadius: BorderRadius.circular(18),
+                          border: Border.all(
+                            color: const Color(0xFFDCEBF1),
+                          ),
+                        ),
+                        child: const Center(
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            crossAxisAlignment: CrossAxisAlignment.center,
+                            children: [
+                              Icon(
+                                Icons.lock_rounded,
+                                color: AppTheme.seedColor,
+                                size: 20,
+                              ),
+                              SizedBox(width: 10),
+                              Flexible(
+                                child: Text(
+                                  'Your documents are securely stored.\nYou can delete them anytime from profile.',
+                                  textAlign: TextAlign.center,
+                                  style: TextStyle(
+                                    color: AppTheme.secondaryTextColor,
+                                    fontSize: 13,
+                                    height: 1.4,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      InkWell(
+                        borderRadius: BorderRadius.circular(12),
+                        onTap: isSubmitting
+                            ? null
+                            : () {
+                                setDialogState(() {
+                                  hasAgreedToTerms = !hasAgreedToTerms;
+                                });
+                              },
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.center,
+                          children: [
+                            Theme(
+                              data: Theme.of(context).copyWith(
+                                checkboxTheme: CheckboxThemeData(
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(4),
+                                  ),
+                                  visualDensity: VisualDensity.compact,
+                                  materialTapTargetSize:
+                                      MaterialTapTargetSize.shrinkWrap,
+                                ),
+                              ),
+                              child: Checkbox(
+                                value: hasAgreedToTerms,
+                                onChanged: isSubmitting
+                                    ? null
+                                    : (value) {
+                                        setDialogState(() {
+                                          hasAgreedToTerms = value ?? false;
+                                        });
+                                      },
+                              ),
+                            ),
+                            const SizedBox(width: 4),
+                            const Expanded(
+                              child: Text(
+                                'I agree to the terms and conditions.',
+                                style: TextStyle(
+                                  color: AppTheme.primaryTextColor,
+                                  fontSize: 13,
+                                  height: 1.4,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
                       if (errorMessage != null) ...[
                         const SizedBox(height: 12),
                         Text(
@@ -1202,7 +1355,7 @@ class _RequirementTile extends StatelessWidget {
             .toString();
     final requirementType =
         (requirement['requirement_type'] ?? 'file').toString().toLowerCase();
-    final actionLabel = requirementType == 'text' ? 'Add' : 'Upload';
+    final actionLabel = requirementType == 'text' ? 'Fix' : 'Upload';
 
     return Container(
       margin: const EdgeInsets.only(bottom: 14),
@@ -1969,121 +2122,127 @@ class _OrdersTabState extends State<OrdersTab> {
     _lastIndex = homeViewModel.currentIndex;
 
     return SafeArea(
-      child: Builder(
-        builder: (context) {
-          if (_isInitialLoading && _orders.isEmpty) {
-            return const Center(child: CircularProgressIndicator());
-          }
-
-          if (_error != null && _orders.isEmpty) {
-            return const Center(
-              child: Padding(
-                padding: EdgeInsets.all(24),
-                child: Text(
-                  'Unable to load orders right now.',
-                  style: TextStyle(
-                    color: AppTheme.secondaryTextColor,
-                    fontSize: 15,
-                  ),
-                  textAlign: TextAlign.center,
-                ),
-              ),
-            );
-          }
-
-          if (_orders.isEmpty) {
-            return const Center(
-              child: Padding(
-                padding: EdgeInsets.all(24),
-                child: Text(
-                  'No orders yet. Your applications will appear here once created.',
-                  style: TextStyle(
-                    color: AppTheme.secondaryTextColor,
-                    fontSize: 15,
-                    height: 1.5,
-                  ),
-                  textAlign: TextAlign.center,
-                ),
-              ),
-            );
-          }
-
-          return ListView.builder(
-            padding: const EdgeInsets.fromLTRB(20, 18, 20, 24),
-            itemCount: _orders.length + 2,
-            itemBuilder: (context, index) {
-              if (index == 0) {
-                return Padding(
-                  padding: const EdgeInsets.only(bottom: 16),
-                  child: Row(
-                    children: [
-                      const Expanded(
-                        child: Text(
-                          'Orders',
-                          style: TextStyle(
-                            color: AppTheme.primaryTextColor,
-                            fontSize: 24,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                      ),
-                      IconButton(
-                        onPressed: _isInitialLoading || _isLoadingMore
-                            ? null
-                            : () => _loadOrders(userId, reset: true),
-                        icon: const Icon(
-                          Icons.refresh_rounded,
-                          color: AppTheme.seedColor,
-                        ),
-                        tooltip: 'Refresh orders',
-                      ),
-                    ],
-                  ),
-                );
-              }
-
-              if (index <= _orders.length) {
-                return _OrderTile(order: _orders[index - 1]);
-              }
-
-              if (_isLoadingMore) {
-                return const Padding(
-                  padding: EdgeInsets.symmetric(vertical: 12),
-                  child: Center(child: CircularProgressIndicator()),
-                );
-              }
-
-              if (_hasMore) {
-                return Padding(
-                  padding: const EdgeInsets.only(top: 4),
-                  child: SizedBox(
-                    width: double.infinity,
-                    height: 48,
-                    child: OutlinedButton(
-                      onPressed: () => _loadOrders(userId),
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: AppTheme.seedColor,
-                        side: const BorderSide(color: AppTheme.seedColor),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(16),
-                        ),
-                      ),
-                      child: const Text(
-                        'Load more',
-                        style: TextStyle(
-                          fontSize: 15,
-                          fontWeight: FontWeight.w700,
-                        ),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(20, 18, 20, 24),
+        child: Column(
+          children: [
+            Padding(
+              padding: const EdgeInsets.only(bottom: 16),
+              child: Row(
+                children: [
+                  const Expanded(
+                    child: Text(
+                      'Orders',
+                      style: TextStyle(
+                        color: AppTheme.primaryTextColor,
+                        fontSize: 24,
+                        fontWeight: FontWeight.w700,
                       ),
                     ),
                   ),
-                );
-              }
+                  IconButton(
+                    onPressed: _isInitialLoading || _isLoadingMore
+                        ? null
+                        : () => _loadOrders(userId, reset: true),
+                    icon: const Icon(
+                      Icons.refresh_rounded,
+                      color: AppTheme.seedColor,
+                    ),
+                    tooltip: 'Refresh orders',
+                  ),
+                ],
+              ),
+            ),
+            Expanded(
+              child: Builder(
+                builder: (context) {
+                  if (_isInitialLoading && _orders.isEmpty) {
+                    return const Center(child: CircularProgressIndicator());
+                  }
 
-              return const SizedBox(height: 8);
-            },
-          );
-        },
+                  if (_error != null && _orders.isEmpty) {
+                    return const Center(
+                      child: Padding(
+                        padding: EdgeInsets.all(24),
+                        child: Text(
+                          'Unable to load orders right now.',
+                          style: TextStyle(
+                            color: AppTheme.secondaryTextColor,
+                            fontSize: 15,
+                          ),
+                          textAlign: TextAlign.center,
+                        ),
+                      ),
+                    );
+                  }
+
+                  if (_orders.isEmpty) {
+                    return const Center(
+                      child: Padding(
+                        padding: EdgeInsets.all(24),
+                        child: Text(
+                          'No orders yet. Your applications will appear here once created.',
+                          style: TextStyle(
+                            color: AppTheme.secondaryTextColor,
+                            fontSize: 15,
+                            height: 1.5,
+                          ),
+                          textAlign: TextAlign.center,
+                        ),
+                      ),
+                    );
+                  }
+
+                  return ListView.builder(
+                    padding: EdgeInsets.zero,
+                    itemCount: _orders.length + 1,
+                    itemBuilder: (context, index) {
+                      if (index < _orders.length) {
+                        return _OrderTile(order: _orders[index]);
+                      }
+
+                      if (_isLoadingMore) {
+                        return const Padding(
+                          padding: EdgeInsets.symmetric(vertical: 12),
+                          child: Center(child: CircularProgressIndicator()),
+                        );
+                      }
+
+                      if (_hasMore) {
+                        return Padding(
+                          padding: const EdgeInsets.only(top: 4),
+                          child: SizedBox(
+                            width: double.infinity,
+                            height: 48,
+                            child: OutlinedButton(
+                              onPressed: () => _loadOrders(userId),
+                              style: OutlinedButton.styleFrom(
+                                foregroundColor: AppTheme.seedColor,
+                                side: const BorderSide(color: AppTheme.seedColor),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(16),
+                                ),
+                              ),
+                              child: const Text(
+                                'Load more',
+                                style: TextStyle(
+                                  fontSize: 15,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ),
+                          ),
+                        );
+                      }
+
+                      return const SizedBox(height: 8);
+                    },
+                  );
+                },
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

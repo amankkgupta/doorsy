@@ -300,7 +300,7 @@ class _OrderDetailsScreenState extends State<OrderDetailsScreen> {
           final applicantName =
               (order['applicant_name'] ?? 'Unknown Applicant').toString();
           final message = (order['message'] ?? 'No message available').toString();
-          final status = (order['order_status'] ?? 'Applied').toString();
+          final status = (order['status'] ?? 'Applied').toString();
           final createdAt = _formatDate(order['created_at']);
           final phone = (order['phone'] ?? '--').toString();
           final supportPhone = (order['support_phone'] ?? '').toString();

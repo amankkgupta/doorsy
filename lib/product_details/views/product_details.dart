@@ -21,7 +21,7 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
   static const List<String> _steps = [
     'Click on Apply',
     'Pay for the service',
-    'Fill the details',
+    'Fill the details (if required)',
     'Application completed',
   ];
 
@@ -141,6 +141,18 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
 
   num _parsedFee(dynamic value) {
     return num.tryParse(value?.toString().trim() ?? '') ?? 0;
+  }
+
+  String _formatApplicantName(String value) {
+    return value
+        .trim()
+        .split(RegExp(r'\s+'))
+        .where((part) => part.isNotEmpty)
+        .map((part) {
+          final lower = part.toLowerCase();
+          return '${lower[0].toUpperCase()}${lower.substring(1)}';
+        })
+        .join(' ');
   }
 
   bool _isValidTenDigitPhone(String value) {
@@ -312,7 +324,7 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
     _pendingPaidOrder = null;
     await _showPaymentStatusDialog(
       title: 'Payment Failed',
-      message: error.getMessage() ?? 'Payment failed.',
+      message: 'Something went wrong.Try after sometime.',
       isSuccess: false,
     );
   }
@@ -339,15 +351,32 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
         bool isLoading = false;
         bool isPaid = false;
         String? errorMessage;
-        String customerName = '';
+        final nameController = TextEditingController();
+        final nameFocusNode = FocusNode();
         String phoneNumber = '';
         String supportPhoneNumber = '';
         bool isMine = true;
+        bool hasAgreedToShareDocuments = false;
 
         return StatefulBuilder(
           builder: (dialogContext, setState) {
+            void formatNameField() {
+              final formattedValue = _formatApplicantName(nameController.text);
+              if (formattedValue == nameController.text) {
+                return;
+              }
+
+              nameController.value = TextEditingValue(
+                text: formattedValue,
+                selection: TextSelection.collapsed(
+                  offset: formattedValue.length,
+                ),
+              );
+            }
+
             Future<void> handlePayment() async {
-              final trimmedName = customerName.trim();
+              formatNameField();
+              final trimmedName = _formatApplicantName(nameController.text);
               final trimmedPhone = phoneNumber.trim();
 
               if (trimmedName.isEmpty) {
@@ -384,6 +413,14 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
                 setState(() {
                   errorMessage =
                       'Support number must be exactly 10 digits.';
+                });
+                return;
+              }
+
+              if (!hasAgreedToShareDocuments) {
+                setState(() {
+                  errorMessage =
+                      'Please agree to share the documents for this service.';
                 });
                 return;
               }
@@ -608,10 +645,12 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
                           ),
                           const SizedBox(height: 6),
                           TextField(
+                            controller: nameController,
+                            focusNode: nameFocusNode,
                             enabled: !isLoading,
-                            onChanged: (value) {
-                              customerName = value;
-                            },
+                            onEditingComplete: formatNameField,
+                            onTapOutside: (_) => formatNameField(),
+                            textCapitalization: TextCapitalization.words,
                             textInputAction: TextInputAction.next,
                             decoration: InputDecoration(
                               labelText: 'Name',
@@ -701,6 +740,94 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
                               ),
                             ),
                           ],
+                          const SizedBox(height: 18),
+                          Container(
+                            width: double.infinity,
+                            padding: const EdgeInsets.all(14),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFFF6FBFD),
+                              borderRadius: BorderRadius.circular(18),
+                              border: Border.all(
+                                color: const Color(0xFFDCEBF1),
+                              ),
+                            ),
+                            child: const Center(
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                crossAxisAlignment: CrossAxisAlignment.center,
+                                children: [
+                                  Icon(
+                                    Icons.lock_rounded,
+                                    color: AppTheme.seedColor,
+                                    size: 20,
+                                  ),
+                                  SizedBox(width: 10),
+                                  Flexible(
+                                    child: Text(
+                                      'Your documents are securely stored.\nYou can delete it anytime from profile.',
+                                      textAlign: TextAlign.center,
+                                      style: TextStyle(
+                                        color: AppTheme.secondaryTextColor,
+                                        fontSize: 13,
+                                        height: 1.4,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: 12),
+                          InkWell(
+                            borderRadius: BorderRadius.circular(12),
+                            onTap: isLoading
+                                ? null
+                                : () {
+                                    setState(() {
+                                      hasAgreedToShareDocuments =
+                                          !hasAgreedToShareDocuments;
+                                    });
+                                  },
+                            child: Row(
+                              crossAxisAlignment: CrossAxisAlignment.center,
+                              children: [
+                                Theme(
+                                  data: Theme.of(context).copyWith(
+                                    checkboxTheme: CheckboxThemeData(
+                                      shape: RoundedRectangleBorder(
+                                        borderRadius: BorderRadius.circular(4),
+                                      ),
+                                      visualDensity: VisualDensity.compact,
+                                      materialTapTargetSize:
+                                          MaterialTapTargetSize.shrinkWrap,
+                                    ),
+                                  ),
+                                  child: Checkbox(
+                                    value: hasAgreedToShareDocuments,
+                                    onChanged: isLoading
+                                        ? null
+                                        : (value) {
+                                            setState(() {
+                                              hasAgreedToShareDocuments =
+                                                  value ?? false;
+                                            });
+                                          },
+                                  ),
+                                ),
+                                const SizedBox(width: 4),
+                                const Expanded(
+                                  child: Text(
+                                    'I agree to share required documents.',
+                                    style: TextStyle(
+                                      color: AppTheme.primaryTextColor,
+                                      fontSize: 13,
+                                      height: 1.4,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
                           if (errorMessage != null) ...[
                             const SizedBox(height: 12),
                             Text(
@@ -915,7 +1042,7 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
                 ),
                 const SizedBox(height: 24),
                 const Text(
-                  'Document Required',
+                  'Requirements',
                   style: TextStyle(
                     color: AppTheme.primaryTextColor,
                     fontSize: 20,

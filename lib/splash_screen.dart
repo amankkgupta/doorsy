@@ -82,26 +82,12 @@ class _SplashScreenState extends State<SplashScreen> {
                   ),
                   const SizedBox(height: 12),
                   const Text(
-                    'Everything you need, delivered with care.',
+                    'Services at your doorstep.',
                     textAlign: TextAlign.center,
                     style: TextStyle(
                       color: Color(0xFFE6F8FF),
                       fontSize: 16,
                       height: 1.5,
-                    ),
-                  ),
-                  const SizedBox(height: 34),
-                  Container(
-                    width: 46,
-                    height: 46,
-                    padding: const EdgeInsets.all(10),
-                    decoration: BoxDecoration(
-                      color: Colors.white.withValues(alpha: 0.14),
-                      borderRadius: BorderRadius.circular(16),
-                    ),
-                    child: const CircularProgressIndicator(
-                      strokeWidth: 3,
-                      valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
                     ),
                   ),
                 ],

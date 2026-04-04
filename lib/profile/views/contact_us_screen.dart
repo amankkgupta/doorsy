@@ -1,17 +1,16 @@
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import 'package:doorsy/app_constants.dart';
 import 'package:doorsy/app_theme.dart';
 
 class ContactUsScreen extends StatelessWidget {
   const ContactUsScreen({super.key});
 
-  static const _supportEmail = 'support@devhoppers.com';
-
   Future<void> _openEmail(BuildContext context) async {
     final uri = Uri(
       scheme: 'mailto',
-      path: _supportEmail,
+      path: AppConstants.supportEmail,
       queryParameters: const {'subject': 'Support Request'},
     );
 
@@ -23,6 +22,25 @@ class ContactUsScreen extends StatelessWidget {
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(
         content: Text('Unable to open email app'),
+        duration: Duration(seconds: 1),
+      ),
+    );
+  }
+
+  Future<void> _openWhatsApp(BuildContext context) async {
+    final uri = Uri.tryParse(AppConstants.supportWhatsAppUrl);
+    if (uri == null) {
+      return;
+    }
+
+    final launched = await launchUrl(uri, mode: LaunchMode.externalApplication);
+    if (launched || !context.mounted) {
+      return;
+    }
+
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text('Unable to open WhatsApp'),
         duration: Duration(seconds: 1),
       ),
     );
@@ -74,7 +92,7 @@ class ContactUsScreen extends StatelessWidget {
                 ),
                 const SizedBox(height: 24),
                 _ContactActionTile(
-                  title: _supportEmail,
+                  title: AppConstants.supportEmail,
                   icon: Icons.mail_outline_rounded,
                   onTap: () => _openEmail(context),
                 ),
@@ -82,7 +100,7 @@ class ContactUsScreen extends StatelessWidget {
                 _ContactActionTile(
                   title: 'Connect on WhatsApp',
                   icon: Icons.support_agent_rounded,
-                  onTap: () => _openEmail(context),
+                  onTap: () => _openWhatsApp(context),
                 ),
               ],
             ),

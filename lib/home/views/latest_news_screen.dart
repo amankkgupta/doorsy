@@ -6,7 +6,12 @@ import 'package:doorsy/app_theme.dart';
 import 'package:doorsy/home/models/news_item.dart';
 
 class LatestNewsScreen extends StatefulWidget {
-  const LatestNewsScreen({super.key});
+  const LatestNewsScreen({
+    super.key,
+    this.isTab = false,
+  });
+
+  final bool isTab;
 
   @override
   State<LatestNewsScreen> createState() => _LatestNewsScreenState();
@@ -110,110 +115,153 @@ class _LatestNewsScreenState extends State<LatestNewsScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('Latest News'),
-      ),
-      body: SafeArea(
-        child: Builder(
-          builder: (context) {
-            if (_isInitialLoading && _items.isEmpty) {
-              return const Center(child: CircularProgressIndicator());
-            }
-
-            if (_error != null && _items.isEmpty) {
-              return Center(
-                child: Padding(
-                  padding: const EdgeInsets.all(24),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      const Text(
-                        'Unable to load latest news right now.',
-                        style: TextStyle(
-                          color: AppTheme.secondaryTextColor,
-                          fontSize: 15,
-                        ),
-                        textAlign: TextAlign.center,
+    final content = SafeArea(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(20, 18, 20, 24),
+        child: Column(
+          children: [
+            Padding(
+              padding: const EdgeInsets.only(bottom: 16),
+              child: Row(
+                children: [
+                  if (!widget.isTab) ...[
+                    IconButton(
+                      onPressed: () => Navigator.of(context).maybePop(),
+                      icon: const Icon(
+                        Icons.arrow_back_rounded,
+                        color: AppTheme.primaryTextColor,
                       ),
-                      const SizedBox(height: 14),
-                      OutlinedButton(
-                        onPressed: () => _loadNews(reset: true),
-                        child: const Text('Retry'),
-                      ),
-                    ],
-                  ),
-                ),
-              );
-            }
-
-            if (_items.isEmpty) {
-              return const Center(
-                child: Padding(
-                  padding: EdgeInsets.all(24),
-                  child: Text(
-                    'No news available right now.',
-                    style: TextStyle(
-                      color: AppTheme.secondaryTextColor,
-                      fontSize: 15,
+                      tooltip: 'Back',
                     ),
-                    textAlign: TextAlign.center,
+                    const SizedBox(width: 4),
+                  ],
+                  const Expanded(
+                    child: Text(
+                      'Latest News',
+                      style: TextStyle(
+                        color: AppTheme.primaryTextColor,
+                        fontSize: 24,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
                   ),
-                ),
-              );
-            }
-
-            return ListView.builder(
-              padding: const EdgeInsets.fromLTRB(20, 18, 20, 24),
-              itemCount: _items.length + 1,
-              itemBuilder: (context, index) {
-                if (index == _items.length) {
-                  if (_isLoadingMore) {
-                    return const Padding(
-                      padding: EdgeInsets.symmetric(vertical: 12),
-                      child: Center(child: CircularProgressIndicator()),
-                    );
+                  IconButton(
+                    onPressed: _isInitialLoading || _isLoadingMore
+                        ? null
+                        : () => _loadNews(reset: true),
+                    icon: const Icon(
+                      Icons.refresh_rounded,
+                      color: AppTheme.seedColor,
+                    ),
+                    tooltip: 'Refresh news',
+                  ),
+                ],
+              ),
+            ),
+            Expanded(
+              child: Builder(
+                builder: (context) {
+                  if (_isInitialLoading && _items.isEmpty) {
+                    return const Center(child: CircularProgressIndicator());
                   }
 
-                  if (_hasMore) {
-                    return Padding(
-                      padding: const EdgeInsets.only(top: 8),
-                      child: SizedBox(
-                        width: double.infinity,
-                        height: 48,
-                        child: OutlinedButton(
-                          onPressed: _loadNews,
-                          style: OutlinedButton.styleFrom(
-                            foregroundColor: AppTheme.seedColor,
-                            side: const BorderSide(color: AppTheme.seedColor),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(16),
-                            ),
+                  if (_error != null && _items.isEmpty) {
+                    return const Center(
+                      child: Padding(
+                        padding: EdgeInsets.all(24),
+                        child: Text(
+                          'Unable to load latest news right now.',
+                          style: TextStyle(
+                            color: AppTheme.secondaryTextColor,
+                            fontSize: 15,
                           ),
-                          child: const Text(
-                            'Load more',
-                            style: TextStyle(
-                              fontSize: 15,
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
+                          textAlign: TextAlign.center,
                         ),
                       ),
                     );
                   }
 
-                  return const SizedBox(height: 8);
-                }
+                  if (_items.isEmpty) {
+                    return const Center(
+                      child: Padding(
+                        padding: EdgeInsets.all(24),
+                        child: Text(
+                          'No news available right now.',
+                          style: TextStyle(
+                            color: AppTheme.secondaryTextColor,
+                            fontSize: 15,
+                          ),
+                          textAlign: TextAlign.center,
+                        ),
+                      ),
+                    );
+                  }
 
-                return _NewsTile(
-                  item: _items[index],
-                  onTap: () => _openNews(_items[index]),
-                );
-              },
-            );
-          },
+                  return ListView.builder(
+                    padding: EdgeInsets.zero,
+                    itemCount: _items.length + 1,
+                    itemBuilder: (context, index) {
+                      if (index == _items.length) {
+                        if (_isLoadingMore) {
+                          return const Padding(
+                            padding: EdgeInsets.symmetric(vertical: 12),
+                            child: Center(child: CircularProgressIndicator()),
+                          );
+                        }
+
+                        if (_hasMore) {
+                          return Padding(
+                            padding: const EdgeInsets.only(top: 8),
+                            child: SizedBox(
+                              width: double.infinity,
+                              height: 48,
+                              child: OutlinedButton(
+                                onPressed: _loadNews,
+                                style: OutlinedButton.styleFrom(
+                                  foregroundColor: AppTheme.seedColor,
+                                  side: const BorderSide(
+                                    color: AppTheme.seedColor,
+                                  ),
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(16),
+                                  ),
+                                ),
+                                child: const Text(
+                                  'Load more',
+                                  style: TextStyle(
+                                    fontSize: 15,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          );
+                        }
+
+                        return const SizedBox(height: 8);
+                      }
+
+                      return _NewsTile(
+                        item: _items[index],
+                        onTap: () => _openNews(_items[index]),
+                      );
+                    },
+                  );
+                },
+              ),
+            ),
+          ],
         ),
       ),
+    );
+
+    if (widget.isTab) {
+      return content;
+    }
+
+    return Scaffold(
+      backgroundColor: const Color(0xFFF3FAFD),
+      body: content,
     );
   }
 }

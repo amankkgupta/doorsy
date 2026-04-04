@@ -13,7 +13,7 @@ class HomeViewModel extends ChangeNotifier {
   static const int supportTabIndex = 1;
   static const int chatTabIndex = 2;
   static const int ordersTabIndex = 3;
-  static const int profileTabIndex = 4;
+  static const int newsTabIndex = 4;
 
   static const List<List<Color>> _serviceGradients = [
     [Color(0xFF0B6E8A), Color(0xFF35A7C8)],
@@ -25,23 +25,32 @@ class HomeViewModel extends ChangeNotifier {
   int _currentIndex = 0;
   bool _isLoadingProducts = false;
   bool _isLoadingNews = false;
+  bool _isLoadingBanners = false;
+  bool _hasLoadedNewsPreview = false;
+  bool _hasLoadedBanners = false;
   String? _productsError;
   String? _newsError;
+  String? _bannersError;
   List<ServiceItem> _services = const [];
   List<ServiceItem> _personalizedServices = const [];
   List<NewsItem> _latestNews = const [];
+  List<String> _bannerUrls = const [];
   String? _loadedProductsForUserId;
+  String? _pendingProductsForUserId;
   Future<void> Function()? _ordersRefreshAction;
 
   int get currentIndex => _currentIndex;
   bool get isLoadingProducts => _isLoadingProducts;
   bool get isLoadingNews => _isLoadingNews;
+  bool get isLoadingBanners => _isLoadingBanners;
   String? get productsError => _productsError;
   String? get newsError => _newsError;
+  String? get bannersError => _bannersError;
   List<ServiceItem> get services => List.unmodifiable(_services);
   List<ServiceItem> get personalizedServices =>
       List.unmodifiable(_personalizedServices);
   List<NewsItem> get latestNews => List.unmodifiable(_latestNews);
+  List<String> get bannerUrls => List.unmodifiable(_bannerUrls);
 
   Future<void> loadProducts([String? userId]) async {
     _isLoadingProducts = true;
@@ -109,15 +118,61 @@ class HomeViewModel extends ChangeNotifier {
     } finally {
       _isLoadingProducts = false;
       notifyListeners();
+
+      final pendingUserId = _pendingProductsForUserId;
+      if (pendingUserId != null && pendingUserId != _loadedProductsForUserId) {
+        _pendingProductsForUserId = null;
+        await loadProducts(pendingUserId);
+      } else {
+        _pendingProductsForUserId = null;
+      }
     }
   }
 
   Future<void> syncProductsForUser(String? userId) async {
-    if (_isLoadingProducts || _loadedProductsForUserId == userId) {
+    if (_loadedProductsForUserId == userId) {
+      return;
+    }
+
+    if (_isLoadingProducts) {
+      _pendingProductsForUserId = userId;
       return;
     }
 
     await loadProducts(userId);
+  }
+
+  Future<void> loadBanners() async {
+    _isLoadingBanners = true;
+    _bannersError = null;
+    notifyListeners();
+
+    try {
+      final response = await Supabase.instance.client
+          .from('banners')
+          .select('banner_url');
+
+      final items = List<Map<String, dynamic>>.from(response);
+      _bannerUrls = items
+          .map((item) => (item['banner_url'] ?? '').toString())
+          .where((url) => url.isNotEmpty)
+          .toList(growable: false);
+    } catch (e) {
+      print(e);
+      _bannersError = 'Unable to load banners right now.';
+    } finally {
+      _isLoadingBanners = false;
+      _hasLoadedBanners = true;
+      notifyListeners();
+    }
+  }
+
+  Future<void> syncBanners() async {
+    if (_isLoadingBanners || _hasLoadedBanners) {
+      return;
+    }
+
+    await loadBanners();
   }
 
   Future<void> loadLatestNewsPreview() async {
@@ -139,12 +194,13 @@ class HomeViewModel extends ChangeNotifier {
       _newsError = 'Unable to load latest news right now.';
     } finally {
       _isLoadingNews = false;
+      _hasLoadedNewsPreview = true;
       notifyListeners();
     }
   }
 
   Future<void> syncLatestNewsPreview() async {
-    if (_isLoadingNews || _latestNews.isNotEmpty) {
+    if (_isLoadingNews || _hasLoadedNewsPreview) {
       return;
     }
 

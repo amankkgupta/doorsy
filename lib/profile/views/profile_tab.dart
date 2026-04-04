@@ -17,10 +17,10 @@ class ProfileTab extends StatelessWidget {
           child: LayoutBuilder(
             builder: (context, constraints) {
               return SingleChildScrollView(
-                padding: const EdgeInsets.all(24),
+                padding: const EdgeInsets.all(16),
                 child: ConstrainedBox(
                   constraints: BoxConstraints(
-                    minHeight: constraints.maxHeight - 48,
+                    minHeight: constraints.maxHeight - 32,
                   ),
                   child: authViewModel.isInitializing
                       ? const _ProfileLoadingState()
@@ -44,7 +44,7 @@ class _ProfileLoadingState extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.all(28),
+      padding: const EdgeInsets.all(22),
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(32),
@@ -75,7 +75,7 @@ class _SignedOutProfile extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.all(28),
+      padding: const EdgeInsets.all(22),
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(32),
@@ -188,10 +188,10 @@ class _SignedInProfile extends StatelessWidget {
     (
       title: 'Terms & Conditions',
       icon: Icons.gavel_outlined,
-      url: AppConstants.policyUrl,
+      url: AppConstants.termsUrl,
     ),
     (
-      title: 'Refund & Cancellation Policy',
+      title: 'Refund & Cancellation',
       icon: Icons.receipt_long_outlined,
       url: AppConstants.refundPolicyUrl,
     ),
@@ -209,7 +209,7 @@ class _SignedInProfile extends StatelessWidget {
 
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.all(28),
+      padding: const EdgeInsets.all(22),
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(32),
@@ -293,6 +293,17 @@ class _SignedInProfile extends StatelessWidget {
               onTap: () => Navigator.pushNamed(
                 context,
                 AppRoutes.contactUs,
+              ),
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.only(bottom: 12),
+            child: _ProfileMenuTile(
+              title: 'About Us',
+              icon: Icons.info_outline_rounded,
+              onTap: () => Navigator.pushNamed(
+                context,
+                AppRoutes.aboutUs,
               ),
             ),
           ),
