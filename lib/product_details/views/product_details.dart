@@ -3,7 +3,9 @@ import 'package:flutter/services.dart';
 import 'package:flutter_cashfree_pg_sdk/api/cferrorresponse/cferrorresponse.dart';
 import 'package:provider/provider.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:url_launcher/url_launcher.dart';
 
+import 'package:doorsy/app_constants.dart';
 import 'package:doorsy/app_theme.dart';
 import 'package:doorsy/home/models/service_item.dart';
 import 'package:doorsy/home/viewmodels/home_view_model.dart';
@@ -20,8 +22,8 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
   static const String _hardcodedTransactionId = 'TXN_5001';
   static const List<String> _steps = [
     'Click on Apply',
+    'Fill the details',
     'Pay for the service',
-    'Fill the details (if required)',
     'Application completed',
   ];
 
@@ -157,6 +159,15 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
 
   bool _isValidTenDigitPhone(String value) {
     return RegExp(r'^\d{10}$').hasMatch(value.trim());
+  }
+
+  Future<void> _openTermsUrl() async {
+    final uri = Uri.tryParse(AppConstants.termsUrl);
+    if (uri == null) {
+      return;
+    }
+
+    await launchUrl(uri, mode: LaunchMode.externalApplication);
   }
 
   Future<void> _showPaymentStatusDialog({
@@ -356,6 +367,7 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
         String phoneNumber = '';
         String supportPhoneNumber = '';
         bool isMine = true;
+        bool fetchFromSecureVault = true;
         bool hasAgreedToShareDocuments = false;
 
         return StatefulBuilder(
@@ -740,44 +752,45 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
                               ),
                             ),
                           ],
-                          const SizedBox(height: 18),
-                          Container(
-                            width: double.infinity,
-                            padding: const EdgeInsets.all(14),
-                            decoration: BoxDecoration(
-                              color: const Color(0xFFF6FBFD),
-                              borderRadius: BorderRadius.circular(18),
-                              border: Border.all(
-                                color: const Color(0xFFDCEBF1),
-                              ),
+                          const SizedBox(height: 20),
+                          const Text(
+                            'Documents',
+                            style: TextStyle(
+                              color: AppTheme.primaryTextColor,
+                              fontSize: 15,
+                              fontWeight: FontWeight.w700,
                             ),
-                            child: const Center(
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                crossAxisAlignment: CrossAxisAlignment.center,
-                                children: [
-                                  Icon(
-                                    Icons.lock_rounded,
-                                    color: AppTheme.seedColor,
-                                    size: 20,
-                                  ),
-                                  SizedBox(width: 10),
-                                  Flexible(
-                                    child: Text(
-                                      'Your documents are securely stored.\nYou can delete it anytime from profile.',
-                                      textAlign: TextAlign.center,
-                                      style: TextStyle(
-                                        color: AppTheme.secondaryTextColor,
-                                        fontSize: 13,
-                                        height: 1.4,
-                                      ),
-                                    ),
-                                  ),
-                                ],
+                          ),
+                          const SizedBox(height: 8),
+                          RadioGroup<bool>(
+                            groupValue: fetchFromSecureVault,
+                            onChanged: (value) {
+                              if (isLoading || value == null) {
+                                return;
+                              }
+                              setState(() {
+                                fetchFromSecureVault = value;
+                              });
+                            },
+                            child: const RadioListTile<bool>(
+                              value: true,
+                              contentPadding: EdgeInsets.zero,
+                              dense: true,
+                              title: Text('Fetch from Secure Vault'),
+                            ),
+                          ),
+                          const Padding(
+                            padding: EdgeInsets.only(left: 12, top: 2),
+                            child: Text(
+                              'Note: If a required document is not found, a request will be raised under the Request tab.',
+                              style: TextStyle(
+                                color: AppTheme.secondaryTextColor,
+                                fontSize: 12,
+                                height: 1.4,
                               ),
                             ),
                           ),
-                          const SizedBox(height: 12),
+                          const SizedBox(height: 18),
                           InkWell(
                             borderRadius: BorderRadius.circular(12),
                             onTap: isLoading
@@ -815,14 +828,31 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
                                   ),
                                 ),
                                 const SizedBox(width: 4),
-                                const Expanded(
-                                  child: Text(
-                                    'I agree to share required documents.',
-                                    style: TextStyle(
-                                      color: AppTheme.primaryTextColor,
-                                      fontSize: 13,
-                                      height: 1.4,
-                                    ),
+                                Expanded(
+                                  child: Wrap(
+                                    crossAxisAlignment: WrapCrossAlignment.center,
+                                    children: [
+                                      const Text(
+                                        'I agree to ',
+                                        style: TextStyle(
+                                          color: AppTheme.primaryTextColor,
+                                          fontSize: 13,
+                                          height: 1.4,
+                                        ),
+                                      ),
+                                      GestureDetector(
+                                        onTap: _openTermsUrl,
+                                        child: const Text(
+                                          'terms and conditions',
+                                          style: TextStyle(
+                                            color: AppTheme.seedColor,
+                                            fontSize: 13,
+                                            height: 1.4,
+                                            fontWeight: FontWeight.w700,
+                                          ),
+                                        ),
+                                      ),
+                                    ],
                                   ),
                                 ),
                               ],

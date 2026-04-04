@@ -6,7 +6,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:url_launcher/url_launcher.dart';
 
+import 'package:doorsy/app_constants.dart';
 import 'package:doorsy/app_routes.dart';
 import 'package:doorsy/app_theme.dart';
 import 'package:doorsy/auth/viewmodels/auth_view_model.dart';
@@ -45,14 +47,14 @@ class HomeScreen extends StatelessWidget {
                 label: 'Home',
               ),
               NavigationDestination(
-                icon: Icon(Icons.error_outline_rounded),
-                selectedIcon: Icon(Icons.error_rounded),
-                label: 'Issues',
+                icon: Icon(Icons.assignment_late_outlined),
+                selectedIcon: Icon(Icons.assignment_late_rounded),
+                label: 'Requests',
               ),
               NavigationDestination(
                 icon: Icon(Icons.chat_bubble_outline_rounded),
                 selectedIcon: Icon(Icons.chat_bubble_rounded),
-                label: 'Chat',
+                label: 'Chats',
               ),
               NavigationDestination(
                 icon: Icon(Icons.assignment_outlined),
@@ -679,6 +681,15 @@ class _SupportTabState extends State<SupportTab> {
     Navigator.of(dialogContext).pop();
   }
 
+  Future<void> _openTermsUrl() async {
+    final uri = Uri.tryParse(AppConstants.termsUrl);
+    if (uri == null) {
+      return;
+    }
+
+    await launchUrl(uri, mode: LaunchMode.externalApplication);
+  }
+
   Future<PlatformFile?> _pickFile(BuildContext context) async {
     try {
       final result = await FilePicker.platform.pickFiles(
@@ -1047,30 +1058,26 @@ class _SupportTabState extends State<SupportTab> {
                             color: const Color(0xFFDCEBF1),
                           ),
                         ),
-                        child: const Center(
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            crossAxisAlignment: CrossAxisAlignment.center,
-                            children: [
-                              Icon(
-                                Icons.lock_rounded,
-                                color: AppTheme.seedColor,
-                                size: 20,
-                              ),
-                              SizedBox(width: 10),
-                              Flexible(
-                                child: Text(
-                                  'Your documents are securely stored.\nYou can delete them anytime from profile.',
-                                  textAlign: TextAlign.center,
-                                  style: TextStyle(
-                                    color: AppTheme.secondaryTextColor,
-                                    fontSize: 13,
-                                    height: 1.4,
-                                  ),
+                        child: const Row(
+                          crossAxisAlignment: CrossAxisAlignment.center,
+                          children: [
+                            Icon(
+                              Icons.lock_rounded,
+                              color: AppTheme.seedColor,
+                              size: 20,
+                            ),
+                            SizedBox(width: 10),
+                            Expanded(
+                              child: Text(
+                                'Documents are stored in Secure Vault.\nYou can delete them anytime.',
+                                style: TextStyle(
+                                  color: AppTheme.secondaryTextColor,
+                                  fontSize: 13,
+                                  height: 1.4,
                                 ),
                               ),
-                            ],
-                          ),
+                            ),
+                          ],
                         ),
                       ),
                       const SizedBox(height: 12),
@@ -1109,14 +1116,31 @@ class _SupportTabState extends State<SupportTab> {
                               ),
                             ),
                             const SizedBox(width: 4),
-                            const Expanded(
-                              child: Text(
-                                'I agree to the terms and conditions.',
-                                style: TextStyle(
-                                  color: AppTheme.primaryTextColor,
-                                  fontSize: 13,
-                                  height: 1.4,
-                                ),
+                            Expanded(
+                              child: Wrap(
+                                crossAxisAlignment: WrapCrossAlignment.center,
+                                children: [
+                                  const Text(
+                                    'I agree to ',
+                                    style: TextStyle(
+                                      color: AppTheme.primaryTextColor,
+                                      fontSize: 13,
+                                      height: 1.4,
+                                    ),
+                                  ),
+                                  GestureDetector(
+                                    onTap: _openTermsUrl,
+                                    child: const Text(
+                                      'terms and conditions',
+                                      style: TextStyle(
+                                        color: AppTheme.seedColor,
+                                        fontSize: 13,
+                                        height: 1.4,
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                    ),
+                                  ),
+                                ],
                               ),
                             ),
                           ],
@@ -1198,9 +1222,9 @@ class _SupportTabState extends State<SupportTab> {
       _isLoading = false;
       _error = null;
       return const InfoTab(
-        title: 'Issues',
+        title: 'Requests',
         subtitle: 'Sign in to view and upload pending requirements.',
-        icon: Icons.error_rounded,
+        icon: Icons.assignment_late_rounded,
       );
     }
 
@@ -1237,7 +1261,7 @@ class _SupportTabState extends State<SupportTab> {
                 children: [
                   const Expanded(
                     child: Text(
-                      'Issues',
+                      'Requests',
                       style: TextStyle(
                         color: AppTheme.primaryTextColor,
                         fontSize: 24,
@@ -1251,7 +1275,7 @@ class _SupportTabState extends State<SupportTab> {
                       Icons.refresh_rounded,
                       color: AppTheme.seedColor,
                     ),
-                    tooltip: 'Refresh issues',
+                    tooltip: 'Refresh requests',
                   ),
                 ],
               ),

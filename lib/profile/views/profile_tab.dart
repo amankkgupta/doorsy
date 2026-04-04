@@ -267,8 +267,8 @@ class _SignedInProfile extends StatelessWidget {
           ),
           const SizedBox(height: 24),
           _ProfileMenuTile(
-            title: 'Documents',
-            icon: Icons.description_outlined,
+            title: 'Secure Vault',
+            icon: Icons.lock_outline_rounded,
             onTap: () => Navigator.pushNamed(
               context,
               AppRoutes.documents,
