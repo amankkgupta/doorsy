@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -313,6 +314,16 @@ class _OrderDetailsScreenState extends State<OrderDetailsScreen> {
               (order['second_document_name'] ?? 'Second Document').toString();
           final statusColor = _statusColor(status);
 
+          void copyOrderId() {
+            Clipboard.setData(ClipboardData(text: orderId));
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(
+                content: Text('Order ID copied'),
+                duration: Duration(seconds: 1),
+              ),
+            );
+          }
+
           return SingleChildScrollView(
             padding: const EdgeInsets.fromLTRB(20, 18, 20, 24),
             child: Column(
@@ -364,7 +375,22 @@ class _OrderDetailsScreenState extends State<OrderDetailsScreen> {
                 const SizedBox(height: 20),
                 _DetailCard(
                   children: [
-                    _DetailRow(label: 'Order ID', value: orderId),
+                    _DetailRow(
+                      label: 'Order ID',
+                      value: orderId,
+                      trailing: InkWell(
+                        borderRadius: BorderRadius.circular(10),
+                        onTap: copyOrderId,
+                        child: const Padding(
+                          padding: EdgeInsets.all(2),
+                          child: Icon(
+                            Icons.copy_rounded,
+                            size: 18,
+                            color: AppTheme.seedColor,
+                          ),
+                        ),
+                      ),
+                    ),
                     _DetailRow(label: 'Created At', value: createdAt),
                     _DetailRow(label: 'Applicant', value: applicantName),
                     _DetailRow(label: 'Phone', value: phone),
@@ -456,10 +482,12 @@ class _DetailRow extends StatelessWidget {
   const _DetailRow({
     required this.label,
     required this.value,
+    this.trailing,
   });
 
   final String label;
   final String value;
+  final Widget? trailing;
 
   @override
   Widget build(BuildContext context) {
@@ -479,14 +507,25 @@ class _DetailRow extends StatelessWidget {
         ),
         const SizedBox(width: 12),
         Expanded(
-          child: Text(
-            value,
-            style: const TextStyle(
-              color: AppTheme.primaryTextColor,
-              fontSize: 14,
-              fontWeight: FontWeight.w600,
-              height: 1.4,
-            ),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: Text(
+                  value,
+                  style: const TextStyle(
+                    color: AppTheme.primaryTextColor,
+                    fontSize: 14,
+                    fontWeight: FontWeight.w600,
+                    height: 1.4,
+                  ),
+                ),
+              ),
+              if (trailing != null) ...[
+                const SizedBox(width: 8),
+                trailing!,
+              ],
+            ],
           ),
         ),
       ],
