@@ -776,13 +776,13 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
                               value: true,
                               contentPadding: EdgeInsets.zero,
                               dense: true,
-                              title: Text('Fetch from Secure Vault'),
+                              title: Text('Automatically fetch from Secure Vault'),
                             ),
                           ),
                           const Padding(
                             padding: EdgeInsets.only(left: 12, top: 2),
                             child: Text(
-                              'Note: If a required document is not found, a request will be raised under the Request tab.',
+                              'Don\'t worry! If documents are not found, a request will be raised to upload under Request tab.',
                               style: TextStyle(
                                 color: AppTheme.secondaryTextColor,
                                 fontSize: 12,

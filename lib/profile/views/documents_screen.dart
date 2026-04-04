@@ -41,8 +41,7 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
       final response = await Supabase.instance.client
           .from('documents')
           .select('document_id, document_name, document_value')
-          .eq('user_id', userId)
-          .eq('document_type', 'file');
+          .eq('user_id', userId);
 
       if (!mounted) {
         return;
@@ -50,7 +49,7 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
 
       setState(() {
         _documents = List<Map<String, dynamic>>.from(response)
-            .where((item) => (item['document_value'] ?? '').toString().trim().isNotEmpty)
+            .where((item) => (item['document_name'] ?? '').toString().trim().isNotEmpty)
             .toList(growable: false);
       });
     } catch (error) {
@@ -248,7 +247,7 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
                           child: Row(
                             children: [
                               const Icon(
-                                Icons.picture_as_pdf_rounded,
+                                Icons.insert_drive_file_outlined,
                                 color: AppTheme.seedColor,
                                 size: 22,
                               ),
