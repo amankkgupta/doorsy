@@ -82,11 +82,9 @@ class AboutUsScreen extends StatelessWidget {
                 const SizedBox(height: 14),
                 const _InfoRow(label: 'Email', value: AppConstants.supportEmail),
                 const SizedBox(height: 10),
-                const _InfoRow(label: 'Phone', value: AppConstants.supportPhone),
-                const SizedBox(height: 10),
-                _InfoRow(
-                  label: 'WhatsApp',
-                  value: AppConstants.supportPhone,
+                _ContactActionTile(
+                  title: 'Connect on WhatsApp',
+                  icon: Icons.support_agent_rounded,
                   onTap: () => _openWhatsApp(context),
                 ),
                 const SizedBox(height: 10),
@@ -103,55 +101,106 @@ class AboutUsScreen extends StatelessWidget {
   }
 }
 
-class _InfoRow extends StatelessWidget {
-  const _InfoRow({
-    required this.label,
-    required this.value,
-    this.onTap,
+class _ContactActionTile extends StatelessWidget {
+  const _ContactActionTile({
+    required this.title,
+    required this.icon,
+    required this.onTap,
   });
 
-  final String label;
-  final String value;
-  final VoidCallback? onTap;
+  final String title;
+  final IconData icon;
+  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     return Material(
       color: Colors.transparent,
       child: InkWell(
-        borderRadius: BorderRadius.circular(18),
+        borderRadius: BorderRadius.circular(22),
         onTap: onTap,
         child: Container(
           width: double.infinity,
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+          constraints: const BoxConstraints(minHeight: 72),
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 18),
           decoration: BoxDecoration(
             color: const Color(0xFFF8FBFD),
-            borderRadius: BorderRadius.circular(18),
+            borderRadius: BorderRadius.circular(22),
             border: Border.all(color: const Color(0xFFDCEBF1)),
           ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+          child: Row(
             children: [
-              Text(
-                label,
-                style: const TextStyle(
-                  color: AppTheme.secondaryTextColor,
-                  fontSize: 12,
-                  fontWeight: FontWeight.w700,
+              const SizedBox(width: 4),
+              Icon(
+                icon,
+                color: AppTheme.primaryTextColor,
+                size: 24,
+              ),
+              const SizedBox(width: 16),
+              Expanded(
+                child: Text(
+                  title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    color: AppTheme.primaryTextColor,
+                    fontSize: 15,
+                    fontWeight: FontWeight.w600,
+                  ),
                 ),
               ),
-              const SizedBox(height: 4),
-              Text(
-                value,
-                style: const TextStyle(
-                  color: AppTheme.primaryTextColor,
-                  fontSize: 15,
-                  fontWeight: FontWeight.w600,
-                ),
+              const Icon(
+                Icons.chevron_right_rounded,
+                color: AppTheme.secondaryTextColor,
               ),
             ],
           ),
         ),
+      ),
+    );
+  }
+}
+
+class _InfoRow extends StatelessWidget {
+  const _InfoRow({
+    required this.label,
+    required this.value,
+  });
+
+  final String label;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+      decoration: BoxDecoration(
+        color: const Color(0xFFF8FBFD),
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: const Color(0xFFDCEBF1)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            label,
+            style: const TextStyle(
+              color: AppTheme.secondaryTextColor,
+              fontSize: 12,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            value,
+            style: const TextStyle(
+              color: AppTheme.primaryTextColor,
+              fontSize: 15,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ],
       ),
     );
   }

@@ -1,23 +1,39 @@
+import 'dart:io';
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'package:doorsy/app_theme.dart';
 
 class DocumentsScreen extends StatefulWidget {
-  const DocumentsScreen({super.key});
+  const DocumentsScreen({
+    super.key,
+    this.selectionMode = false,
+    this.singleSelection = false,
+    this.initialSelectedDocumentIds = const [],
+  });
+
+  final bool selectionMode;
+  final bool singleSelection;
+  final List<Object?> initialSelectedDocumentIds;
 
   @override
   State<DocumentsScreen> createState() => _DocumentsScreenState();
 }
 
 class _DocumentsScreenState extends State<DocumentsScreen> {
+  static const String _documentsBucket = 'documents';
+
   List<Map<String, dynamic>> _documents = const [];
+  late Set<Object?> _selectedDocumentIds;
   bool _isLoading = true;
   Object? _error;
 
   @override
   void initState() {
     super.initState();
+    _selectedDocumentIds = widget.initialSelectedDocumentIds.toSet();
     _loadDocuments();
   }
 
@@ -39,8 +55,8 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
 
     try {
       final response = await Supabase.instance.client
-          .from('documents')
-          .select('document_id, document_name, document_value')
+          .from('vault')
+          .select('id, name, value')
           .eq('user_id', userId);
 
       if (!mounted) {
@@ -49,11 +65,11 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
 
       setState(() {
         _documents = List<Map<String, dynamic>>.from(response)
-            .where((item) => (item['document_name'] ?? '').toString().trim().isNotEmpty)
+            .where((item) => (item['name'] ?? '').toString().trim().isNotEmpty)
             .toList(growable: false);
       });
     } catch (error) {
-      print(error);
+      debugPrint('$error');
       if (!mounted) {
         return;
       }
@@ -69,8 +85,383 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
     }
   }
 
+  Future<PlatformFile?> _pickFile(BuildContext context) async {
+    try {
+      final result = await FilePicker.platform.pickFiles(
+        type: FileType.custom,
+        withData: true,
+        allowedExtensions: const [
+          'pdf',
+          'jpg',
+          'jpeg',
+          'png',
+          'webp',
+        ],
+      );
+
+      if (result == null || result.files.isEmpty) {
+        return null;
+      }
+
+      return result.files.single;
+    } on MissingPluginException {
+      try {
+        final result = await FilePicker.platform.pickFiles(
+          type: FileType.any,
+          withData: true,
+        );
+
+        if (result == null || result.files.isEmpty) {
+          return null;
+        }
+
+        return result.files.single;
+      } on MissingPluginException {
+        if (!context.mounted) {
+          return null;
+        }
+
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'File picker is not available yet. Please fully restart the app.',
+            ),
+          ),
+        );
+        return null;
+      }
+    }
+  }
+
+  Future<Uint8List> _readFileBytes(PlatformFile file) async {
+    if (file.bytes != null) {
+      return file.bytes!;
+    }
+
+    final filePath = file.path;
+    if (filePath == null || filePath.isEmpty) {
+      throw const FileSystemException('Unable to read the selected file.');
+    }
+
+    return File(filePath).readAsBytes();
+  }
+
+  String _buildStoragePath(String userId, String fileName) {
+    final sanitizedFileName =
+        fileName.replaceAll(RegExp(r'[^A-Za-z0-9._-]'), '_');
+    return '$userId/vault/${DateTime.now().millisecondsSinceEpoch}_$sanitizedFileName';
+  }
+
+  String _contentTypeForFileName(String fileName) {
+    final extension = fileName.split('.').last.toLowerCase();
+    switch (extension) {
+      case 'pdf':
+        return 'application/pdf';
+      case 'jpg':
+      case 'jpeg':
+        return 'image/jpeg';
+      case 'png':
+        return 'image/png';
+      case 'webp':
+        return 'image/webp';
+      default:
+        return 'application/octet-stream';
+    }
+  }
+
+  Future<void> _showAddVaultDialog({required bool isFileUpload}) async {
+    final userId = Supabase.instance.client.auth.currentUser?.id;
+    if (userId == null || userId.isEmpty) {
+      return;
+    }
+
+    final nameController = TextEditingController();
+    final textController = TextEditingController();
+    PlatformFile? selectedFile;
+    bool isSubmitting = false;
+    String? errorMessage;
+    bool didSubmit = false;
+
+    await showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (dialogContext) {
+        return StatefulBuilder(
+          builder: (context, setDialogState) {
+            Future<void> handleSubmit() async {
+              final name = nameController.text.trim();
+              final textValue = textController.text.trim();
+
+              if (name.isEmpty) {
+                setDialogState(() {
+                  errorMessage =
+                      'Please enter a ${isFileUpload ? 'file' : 'text'} name.';
+                });
+                return;
+              }
+
+              if (isFileUpload && selectedFile == null) {
+                setDialogState(() {
+                  errorMessage = 'Please choose a file before submitting.';
+                });
+                return;
+              }
+
+              if (!isFileUpload && textValue.isEmpty) {
+                setDialogState(() {
+                  errorMessage = 'Please enter the text value.';
+                });
+                return;
+              }
+
+              setDialogState(() {
+                isSubmitting = true;
+                errorMessage = null;
+              });
+
+              try {
+                String value = textValue;
+
+                if (isFileUpload && selectedFile != null) {
+                  final fileBytes = await _readFileBytes(selectedFile!);
+                  final storagePath = _buildStoragePath(userId, selectedFile!.name);
+
+                  await Supabase.instance.client.storage
+                      .from(_documentsBucket)
+                      .uploadBinary(
+                        storagePath,
+                        fileBytes,
+                        fileOptions: FileOptions(
+                          contentType: _contentTypeForFileName(selectedFile!.name),
+                        ),
+                      );
+
+                  value = storagePath;
+                }
+
+                await Supabase.instance.client.from('vault').insert({
+                  'user_id': userId,
+                  'name': name,
+                  'value': value,
+                  'type': isFileUpload ? 'file' : 'text',
+                });
+
+                didSubmit = true;
+                if (dialogContext.mounted) {
+                  Navigator.of(dialogContext).pop();
+                }
+              } catch (_) {
+                setDialogState(() {
+                  isSubmitting = false;
+                  errorMessage = 'Unable to save right now. Please try again.';
+                });
+              }
+            }
+
+            return AlertDialog(
+              insetPadding: const EdgeInsets.symmetric(
+                horizontal: 24,
+                vertical: 24,
+              ),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(28),
+              ),
+              contentPadding: const EdgeInsets.fromLTRB(24, 24, 24, 20),
+              content: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Align(
+                      alignment: Alignment.topRight,
+                      child: IconButton(
+                        onPressed: isSubmitting
+                            ? null
+                            : () => Navigator.of(dialogContext).pop(),
+                        icon: const Icon(
+                          Icons.close_rounded,
+                          color: AppTheme.secondaryTextColor,
+                          size: 30,
+                        ),
+                        padding: EdgeInsets.zero,
+                        constraints: const BoxConstraints(
+                          minWidth: 44,
+                          minHeight: 44,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    const Text(
+                      'Add to Secure Vault',
+                      style: TextStyle(
+                        color: AppTheme.primaryTextColor,
+                        fontSize: 20,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    const SizedBox(height: 18),
+                    TextField(
+                      controller: nameController,
+                      textInputAction: TextInputAction.next,
+                      decoration: InputDecoration(
+                        labelText: isFileUpload ? 'File Name' : 'Text Name',
+                        filled: true,
+                        fillColor: const Color(0xFFF4FAFC),
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(18),
+                          borderSide: BorderSide.none,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+                    if (isFileUpload) ...[
+                      SizedBox(
+                        width: double.infinity,
+                        child: OutlinedButton(
+                          onPressed: isSubmitting
+                              ? null
+                              : () async {
+                                  final file = await _pickFile(context);
+                                  if (file == null) {
+                                    return;
+                                  }
+
+                                  setDialogState(() {
+                                    selectedFile = file;
+                                    errorMessage = null;
+                                  });
+                                },
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: AppTheme.seedColor,
+                            side: const BorderSide(
+                              color: AppTheme.seedColor,
+                            ),
+                            padding: const EdgeInsets.symmetric(vertical: 14),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(16),
+                            ),
+                          ),
+                          child: const Text(
+                            'Choose File',
+                            style: TextStyle(
+                              fontSize: 15,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                      ),
+                      if (selectedFile != null) ...[
+                        const SizedBox(height: 10),
+                        Container(
+                          width: double.infinity,
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 14,
+                            vertical: 12,
+                          ),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFEAF5F9),
+                            borderRadius: BorderRadius.circular(14),
+                            border: Border.all(
+                              color: const Color(0xFFC9E1E9),
+                            ),
+                          ),
+                          child: Text(
+                            selectedFile!.name,
+                            style: const TextStyle(
+                              color: AppTheme.primaryTextColor,
+                              fontSize: 15,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ] else ...[
+                      TextField(
+                        controller: textController,
+                        maxLines: 5,
+                        decoration: InputDecoration(
+                          labelText: 'Text Value',
+                          alignLabelWithHint: true,
+                          filled: true,
+                          fillColor: const Color(0xFFF4FAFC),
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(18),
+                            borderSide: BorderSide.none,
+                          ),
+                        ),
+                      ),
+                    ],
+                    if (errorMessage != null) ...[
+                      const SizedBox(height: 12),
+                      Text(
+                        errorMessage!,
+                        style: const TextStyle(
+                          color: Color(0xFFB3261E),
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ],
+                    const SizedBox(height: 22),
+                    SizedBox(
+                      width: double.infinity,
+                      child: ElevatedButton(
+                        onPressed: isSubmitting ? null : handleSubmit,
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: AppTheme.seedColor,
+                          foregroundColor: Colors.white,
+                          elevation: 0,
+                          padding: const EdgeInsets.symmetric(vertical: 15),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(16),
+                          ),
+                        ),
+                        child: isSubmitting
+                            ? const SizedBox(
+                                height: 20,
+                                width: 20,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2.2,
+                                  color: Colors.white,
+                                ),
+                              )
+                            : const Text(
+                                'Submit',
+                                style: TextStyle(
+                                  fontSize: 15,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          },
+        );
+      },
+    );
+
+    if (!didSubmit || !mounted) {
+      return;
+    }
+
+    await _loadDocuments();
+
+    if (!mounted) {
+      return;
+    }
+
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text('Vault item added successfully.'),
+      ),
+    );
+  }
+
   Future<void> _deleteDocument(Map<String, dynamic> document) async {
-    final documentId = document['document_id'];
+    final documentId = document['id'];
     if (documentId == null) {
       return;
     }
@@ -138,9 +529,9 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
 
     try {
       await Supabase.instance.client
-          .from('documents')
+          .from('vault')
           .delete()
-          .eq('document_id', documentId);
+          .eq('id', documentId);
 
       if (!mounted) {
         return;
@@ -148,7 +539,7 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
 
       setState(() {
         _documents = _documents
-            .where((item) => item['document_id'] != documentId)
+            .where((item) => item['id'] != documentId)
             .toList(growable: false);
       });
 
@@ -172,11 +563,127 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
     }
   }
 
+  void _toggleSelection(Map<String, dynamic> document, bool isSelected) {
+    final documentId = document['id'];
+    if (documentId == null) {
+      return;
+    }
+
+    setState(() {
+      if (isSelected) {
+        if (widget.singleSelection) {
+          _selectedDocumentIds
+            ..clear()
+            ..add(documentId);
+        } else {
+          _selectedDocumentIds.add(documentId);
+        }
+      } else {
+        _selectedDocumentIds.remove(documentId);
+      }
+    });
+  }
+
+  void _submitSelection() {
+    final selectedDocuments = _documents
+        .where((item) => _selectedDocumentIds.contains(item['id']))
+        .map((item) => Map<String, dynamic>.from(item))
+        .toList(growable: false);
+
+    Navigator.of(context).pop(selectedDocuments);
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
         title: const Text('Secure Vault'),
+      ),
+      bottomNavigationBar: SafeArea(
+        minimum: const EdgeInsets.fromLTRB(20, 12, 20, 20),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: SizedBox(
+                    height: 52,
+                    child: OutlinedButton(
+                      onPressed: () => _showAddVaultDialog(isFileUpload: false),
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: AppTheme.seedColor,
+                        side: const BorderSide(color: AppTheme.seedColor),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(18),
+                        ),
+                      ),
+                      child: const Text(
+                        'Upload Text',
+                        style: TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: SizedBox(
+                    height: 52,
+                    child: ElevatedButton(
+                      onPressed: () => _showAddVaultDialog(isFileUpload: true),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: AppTheme.seedColor,
+                        foregroundColor: Colors.white,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(18),
+                        ),
+                      ),
+                      child: const Text(
+                        'Upload File',
+                        style: TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            if (widget.selectionMode) ...[
+              const SizedBox(height: 12),
+              SizedBox(
+                width: double.infinity,
+                height: 52,
+                child: ElevatedButton(
+                  onPressed:
+                      _selectedDocumentIds.isEmpty ? null : _submitSelection,
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: AppTheme.seedColor,
+                    foregroundColor: Colors.white,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(18),
+                    ),
+                  ),
+                  child: Text(
+                    widget.singleSelection
+                        ? 'Select'
+                        : _selectedDocumentIds.isEmpty
+                            ? 'Select'
+                            : 'Select (${_selectedDocumentIds.length})',
+                    style: const TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ],
+        ),
       ),
       body: SafeArea(
         child: Builder(
@@ -202,12 +709,14 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
             }
 
             if (_documents.isEmpty) {
-              return const Center(
+              return Center(
                 child: Padding(
-                  padding: EdgeInsets.all(24),
+                  padding: const EdgeInsets.all(24),
                   child: Text(
-                    'No uploaded documents available yet.',
-                    style: TextStyle(
+                    widget.selectionMode
+                        ? 'No vault items available to select yet.'
+                        : 'No vault items available yet. Use the buttons below to add one.',
+                    style: const TextStyle(
                       color: AppTheme.secondaryTextColor,
                       fontSize: 15,
                     ),
@@ -222,8 +731,9 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
               itemCount: _documents.length,
               itemBuilder: (context, index) {
                 final document = _documents[index];
-                final documentName =
-                    (document['document_name'] ?? 'Document').toString();
+                final documentName = (document['name'] ?? 'Document').toString();
+                final isSelected =
+                    _selectedDocumentIds.contains(document['id']);
 
                 return Container(
                   margin: const EdgeInsets.only(bottom: 14),
@@ -242,41 +752,55 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
                   child: Row(
                     children: [
                       Expanded(
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 6),
-                          child: Row(
-                            children: [
-                              const Icon(
-                                Icons.insert_drive_file_outlined,
-                                color: AppTheme.seedColor,
-                                size: 22,
-                              ),
-                              const SizedBox(width: 12),
-                              Expanded(
-                                child: Text(
-                                  documentName,
-                                  maxLines: 2,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(
-                                    color: AppTheme.primaryTextColor,
-                                    fontSize: 15,
-                                    fontWeight: FontWeight.w700,
+                        child: InkWell(
+                          borderRadius: BorderRadius.circular(20),
+                          onTap: widget.selectionMode
+                              ? () => _toggleSelection(document, !isSelected)
+                              : null,
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 6),
+                            child: Row(
+                              children: [
+                                const Icon(
+                                  Icons.insert_drive_file_outlined,
+                                  color: AppTheme.seedColor,
+                                  size: 22,
+                                ),
+                                const SizedBox(width: 12),
+                                Expanded(
+                                  child: Text(
+                                    documentName,
+                                    maxLines: 2,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                      color: AppTheme.primaryTextColor,
+                                      fontSize: 15,
+                                      fontWeight: FontWeight.w700,
+                                    ),
                                   ),
                                 ),
-                              ),
-                            ],
+                              ],
+                            ),
                           ),
                         ),
                       ),
                       const SizedBox(width: 10),
-                      IconButton(
-                        onPressed: () => _deleteDocument(document),
-                        icon: const Icon(
-                          Icons.delete_outline_rounded,
-                          color: Color(0xFFD24B4B),
-                        ),
-                        tooltip: 'Delete document',
-                      ),
+                      widget.selectionMode
+                          ? Checkbox(
+                              value: isSelected,
+                              activeColor: AppTheme.seedColor,
+                              onChanged: (value) {
+                                _toggleSelection(document, value ?? false);
+                              },
+                            )
+                          : IconButton(
+                              onPressed: () => _deleteDocument(document),
+                              icon: const Icon(
+                                Icons.delete_outline_rounded,
+                                color: Color(0xFFD24B4B),
+                              ),
+                              tooltip: 'Delete document',
+                            ),
                     ],
                   ),
                 );

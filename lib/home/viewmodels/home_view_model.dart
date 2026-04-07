@@ -12,8 +12,9 @@ class HomeViewModel extends ChangeNotifier {
   static const int homeTabIndex = 0;
   static const int supportTabIndex = 1;
   static const int chatTabIndex = 2;
-  static const int ordersTabIndex = 3;
-  static const int newsTabIndex = 4;
+  static const int newsTabIndex = 3;
+  static const int profileTabIndex = 4;
+  static const int ordersTabIndex = 99;
 
   static const List<List<Color>> _serviceGradients = [
     [Color(0xFF0B6E8A), Color(0xFF35A7C8)],

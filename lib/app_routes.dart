@@ -6,6 +6,7 @@ import 'package:doorsy/home/views/order_details_screen.dart';
 import 'package:doorsy/profile/views/about_us_screen.dart';
 import 'package:doorsy/profile/views/contact_us_screen.dart';
 import 'package:doorsy/profile/views/documents_screen.dart';
+import 'package:doorsy/profile/views/order_history_screen.dart';
 import 'package:doorsy/profile/views/profile_screen.dart';
 import 'package:doorsy/product_details/views/product_details.dart';
 import 'package:doorsy/splash_screen.dart';
@@ -18,6 +19,7 @@ class AppRoutes {
   static const contactUs = '/contact-us';
   static const aboutUs = '/about-us';
   static const profile = '/profile';
+  static const orderHistory = '/order-history';
   static const orderDetails = '/order-details';
   static const latestNews = '/latest-news';
 
@@ -29,6 +31,7 @@ class AppRoutes {
         contactUs: (_) => const ContactUsScreen(),
         aboutUs: (_) => const AboutUsScreen(),
         profile: (_) => const ProfileScreen(),
+        orderHistory: (_) => const OrderHistoryScreen(),
         orderDetails: (_) => const OrderDetailsScreen(),
         latestNews: (_) => const LatestNewsScreen(),
       };
