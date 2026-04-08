@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_cashfree_pg_sdk/api/cferrorresponse/cferrorresponse.dart';
+import 'package:razorpay_flutter/razorpay_flutter.dart';
 import 'package:provider/provider.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -9,7 +10,9 @@ import 'package:doorsy/app_constants.dart';
 import 'package:doorsy/app_theme.dart';
 import 'package:doorsy/home/models/service_item.dart';
 import 'package:doorsy/home/viewmodels/home_view_model.dart';
+import 'package:doorsy/payments/payment_gateway_config.dart';
 import 'package:doorsy/payments/services/cashfree_payment_service.dart';
+import 'package:doorsy/payments/services/razorpay_payment_service.dart';
 import 'package:doorsy/profile/views/documents_screen.dart';
 
 class ProductDetailsScreen extends StatefulWidget {
@@ -34,11 +37,24 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
   List<String> _requiredDocuments = const [];
   _PendingOrderPayload? _pendingPaidOrder;
   bool _isLaunchingCheckout = false;
+  final ValueNotifier<bool> _paymentFlowLoading = ValueNotifier<bool>(false);
 
   @override
   void initState() {
     super.initState();
     CashfreePaymentService.gateway.setCallback(_verifyPayment, _onPaymentError);
+    RazorpayPaymentService.gateway.on(
+      Razorpay.EVENT_PAYMENT_SUCCESS,
+      _onRazorpayPaymentSuccess,
+    );
+    RazorpayPaymentService.gateway.on(
+      Razorpay.EVENT_PAYMENT_ERROR,
+      _onRazorpayPaymentError,
+    );
+    RazorpayPaymentService.gateway.on(
+      Razorpay.EVENT_EXTERNAL_WALLET,
+      _onRazorpayExternalWallet,
+    );
   }
 
   @override
@@ -281,7 +297,10 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
                         context.read<HomeViewModel>().updateCurrentIndex(
                               HomeViewModel.homeTabIndex,
                             );
-                        Navigator.of(context).pop();
+                        Navigator.of(
+                          context,
+                          rootNavigator: true,
+                        ).popUntil((route) => route.isFirst);
                       }
                     },
                     style: ElevatedButton.styleFrom(
@@ -367,6 +386,8 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
         message: 'Unable to verify payment right now. Please try again.',
         isSuccess: false,
       );
+    } finally {
+      _paymentFlowLoading.value = false;
     }
   }
 
@@ -381,6 +402,111 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
       message: 'Something went wrong.Try after sometime.',
       isSuccess: false,
     );
+    _paymentFlowLoading.value = false;
+  }
+
+  Future<void> _onRazorpayPaymentSuccess(
+    PaymentSuccessResponse response,
+  ) async {
+    final pendingOrder = _pendingPaidOrder;
+    if (pendingOrder == null) {
+      return;
+    }
+
+    try {
+      final orderStatus = await RazorpayPaymentService.verifyOrder(
+        orderId: pendingOrder.orderId,
+        paymentId: response.paymentId ?? '',
+        signature: response.signature ?? '',
+      );
+
+      if (orderStatus.toLowerCase() != 'paid') {
+        if (!mounted) {
+          return;
+        }
+        await _showPaymentStatusDialog(
+          title: 'Payment Pending',
+          message:
+              'Your payment is not confirmed yet. Please wait a moment and try again.',
+          isSuccess: false,
+        );
+        return;
+      }
+
+      final createdOrderId = await _createAppOrder(
+        userId: pendingOrder.userId,
+        service: pendingOrder.service,
+        applicantName: pendingOrder.applicantName,
+        phone: pendingOrder.phone,
+        isMine: pendingOrder.isMine,
+        supportPhone: pendingOrder.supportPhone,
+        fee: pendingOrder.fee,
+        transactionId: response.paymentId ?? pendingOrder.orderId,
+      );
+
+      await _linkVaultDocumentsToOrder(
+        orderId: createdOrderId,
+        selectedDocumentIds: pendingOrder.selectedDocumentIds,
+      );
+
+      if (!mounted) {
+        return;
+      }
+
+      context.read<HomeViewModel>().requestOrdersRefresh();
+      _pendingPaidOrder = null;
+      await _showPaymentStatusDialog(
+        title: 'Payment Successful',
+        message: 'Your order has been created successfully.',
+        isSuccess: true,
+      );
+    } catch (error) {
+      print(error);
+      if (!mounted) {
+        return;
+      }
+      await _showPaymentStatusDialog(
+        title: 'Verification Failed',
+        message: 'Unable to verify payment right now. Please try again.',
+        isSuccess: false,
+      );
+    } finally {
+      _paymentFlowLoading.value = false;
+    }
+  }
+
+  Future<void> _onRazorpayPaymentError(
+    PaymentFailureResponse response,
+  ) async {
+    print(response.message);
+    if (!mounted) {
+      return;
+    }
+
+    _pendingPaidOrder = null;
+    await _showPaymentStatusDialog(
+      title: 'Payment Failed',
+      message: 'Something went wrong.Try after sometime.',
+      isSuccess: false,
+    );
+    _paymentFlowLoading.value = false;
+  }
+
+  Future<void> _onRazorpayExternalWallet(
+    ExternalWalletResponse response,
+  ) async {
+    print(response.walletName);
+    if (!mounted) {
+      return;
+    }
+
+    await _showPaymentStatusDialog(
+      title: 'Payment Pending',
+      message:
+          'Please complete the payment in your selected wallet and check again.',
+      isSuccess: false,
+    );
+    _paymentFlowLoading.value = false;
   }
 
   Future<void> _startPaidCheckout({
@@ -397,29 +523,59 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
         _isLaunchingCheckout = true;
       });
     }
+    _paymentFlowLoading.value = true;
 
     try {
       final amountText = (_productAmount ?? '').toString().trim();
-      final paymentSession = await CashfreePaymentService.createOrderSession(
-        customerId: userId,
-        customerName: applicantName,
-        customerPhone: phone,
-        amount: amountText,
-      );
 
-      _pendingPaidOrder = _PendingOrderPayload(
-        userId: userId,
-        service: service,
-        applicantName: applicantName,
-        phone: phone,
-        isMine: isMine,
-        supportPhone: supportPhone,
-        fee: _parsedFee(_productAmount),
-        orderId: paymentSession.orderId,
-        selectedDocumentIds: selectedDocumentIds,
-      );
+      if (PaymentGatewayConfig.isRazorpay) {
+        final paymentSession = await RazorpayPaymentService.createOrderSession(
+          customerId: userId,
+          customerName: applicantName,
+          customerPhone: phone,
+          amount: amountText,
+        );
 
-      await CashfreePaymentService.openCheckout(paymentSession);
+        _pendingPaidOrder = _PendingOrderPayload(
+          userId: userId,
+          service: service,
+          applicantName: applicantName,
+          phone: phone,
+          isMine: isMine,
+          supportPhone: supportPhone,
+          fee: _parsedFee(_productAmount),
+          orderId: paymentSession.orderId,
+          selectedDocumentIds: selectedDocumentIds,
+        );
+
+        await RazorpayPaymentService.openCheckout(
+          session: paymentSession,
+          customerName: applicantName,
+          customerPhone: phone,
+          customerEmail: Supabase.instance.client.auth.currentUser?.email,
+        );
+      } else {
+        final paymentSession = await CashfreePaymentService.createOrderSession(
+          customerId: userId,
+          customerName: applicantName,
+          customerPhone: phone,
+          amount: amountText,
+        );
+
+        _pendingPaidOrder = _PendingOrderPayload(
+          userId: userId,
+          service: service,
+          applicantName: applicantName,
+          phone: phone,
+          isMine: isMine,
+          supportPhone: supportPhone,
+          fee: _parsedFee(_productAmount),
+          orderId: paymentSession.orderId,
+          selectedDocumentIds: selectedDocumentIds,
+        );
+
+        await CashfreePaymentService.openCheckout(paymentSession);
+      }
     } finally {
       if (mounted) {
         setState(() {
@@ -455,6 +611,7 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
           formatApplicantName: _formatApplicantName,
           isValidTenDigitPhone: _isValidTenDigitPhone,
           openTermsUrl: _openTermsUrl,
+          paymentFlowLoading: _paymentFlowLoading,
           createFreeOrder: ({
             required String userId,
             required String applicantName,
@@ -845,6 +1002,8 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
   @override
   void dispose() {
     CashfreePaymentService.gateway.setCallback((orderId) {}, (error, failedOrderId) {});
+    RazorpayPaymentService.gateway.clear();
+    _paymentFlowLoading.dispose();
     super.dispose();
   }
 }
@@ -928,6 +1087,7 @@ class _ApplicantDetailsScreen extends StatefulWidget {
     required this.formatApplicantName,
     required this.isValidTenDigitPhone,
     required this.openTermsUrl,
+    required this.paymentFlowLoading,
     required this.createFreeOrder,
     required this.startPaidCheckout,
   });
@@ -938,6 +1098,7 @@ class _ApplicantDetailsScreen extends StatefulWidget {
   final String Function(String value) formatApplicantName;
   final bool Function(String value) isValidTenDigitPhone;
   final Future<void> Function() openTermsUrl;
+  final ValueNotifier<bool> paymentFlowLoading;
   final Future<void> Function({
     required String userId,
     required String applicantName,
@@ -1094,12 +1255,6 @@ class _ApplicantDetailsScreenState extends State<_ApplicantDetailsScreen> {
         supportPhone: _isMine ? null : trimmedSupportPhone,
         selectedDocumentIds: _selectedDocumentIds,
       );
-
-      if (!mounted) {
-        return;
-      }
-
-      Navigator.of(context).pop();
     } on PostgrestException catch (error) {
       if (!mounted) {
         return;
@@ -1127,8 +1282,10 @@ class _ApplicantDetailsScreenState extends State<_ApplicantDetailsScreen> {
     context.read<HomeViewModel>().updateCurrentIndex(
           HomeViewModel.homeTabIndex,
         );
-    Navigator.of(context).pop();
-    Navigator.of(context).pop();
+    Navigator.of(
+      context,
+      rootNavigator: true,
+    ).popUntil((route) => route.isFirst);
   }
 
   Future<void> _openDocumentSelector(String requirementName) async {
@@ -1170,27 +1327,34 @@ class _ApplicantDetailsScreenState extends State<_ApplicantDetailsScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('Applicant Details'),
-      ),
-      body: SafeArea(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(20, 20, 20, 24),
-          child: Container(
-            padding: const EdgeInsets.all(22),
-            decoration: BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(28),
-              boxShadow: const [
-                BoxShadow(
-                  color: AppTheme.cardShadowColor,
-                  blurRadius: 18,
-                  offset: Offset(0, 10),
-                ),
-              ],
-            ),
-            child: _isApplied
+    return ValueListenableBuilder<bool>(
+      valueListenable: widget.paymentFlowLoading,
+      builder: (context, isPaymentFlowLoading, _) {
+        final isBusy = _isLoading || isPaymentFlowLoading;
+
+        return Scaffold(
+          appBar: AppBar(
+            title: const Text('Applicant Details'),
+          ),
+          body: SafeArea(
+            child: Stack(
+              children: [
+                SingleChildScrollView(
+                  padding: const EdgeInsets.fromLTRB(20, 20, 20, 24),
+                  child: Container(
+                    padding: const EdgeInsets.all(22),
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(28),
+                      boxShadow: const [
+                        BoxShadow(
+                          color: AppTheme.cardShadowColor,
+                          blurRadius: 18,
+                          offset: Offset(0, 10),
+                        ),
+                      ],
+                    ),
+                    child: _isApplied
                 ? Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
@@ -1466,7 +1630,7 @@ class _ApplicantDetailsScreenState extends State<_ApplicantDetailsScreen> {
                                       ),
                                       const SizedBox(width: 12),
                                       OutlinedButton(
-                                        onPressed: _isLoading
+                                        onPressed: isBusy
                                             ? null
                                             : () => _openDocumentSelector(
                                                 requirementName,
@@ -1547,7 +1711,7 @@ class _ApplicantDetailsScreenState extends State<_ApplicantDetailsScreen> {
                       const SizedBox(height: 18),
                       InkWell(
                         borderRadius: BorderRadius.circular(12),
-                        onTap: _isLoading
+                        onTap: isBusy
                             ? null
                             : () {
                                 setState(() {
@@ -1571,7 +1735,7 @@ class _ApplicantDetailsScreenState extends State<_ApplicantDetailsScreen> {
                               ),
                               child: Checkbox(
                                 value: _hasAgreedToShareDocuments,
-                                onChanged: _isLoading
+                                onChanged: isBusy
                                     ? null
                                     : (value) {
                                         setState(() {
@@ -1627,7 +1791,7 @@ class _ApplicantDetailsScreenState extends State<_ApplicantDetailsScreen> {
                         width: double.infinity,
                         height: 48,
                         child: ElevatedButton(
-                          onPressed: _isLoading ? null : _handleSubmit,
+                          onPressed: isBusy ? null : _handleSubmit,
                           style: ElevatedButton.styleFrom(
                             backgroundColor: AppTheme.seedColor,
                             foregroundColor: Colors.white,
@@ -1660,9 +1824,74 @@ class _ApplicantDetailsScreenState extends State<_ApplicantDetailsScreen> {
                       ),
                     ],
                   ),
+                  ),
+                ),
+                if (isPaymentFlowLoading)
+                  Positioned.fill(
+                    child: ColoredBox(
+                      color: const Color(0xAAFFFFFF),
+                      child: Center(
+                        child: Container(
+                          margin: const EdgeInsets.symmetric(horizontal: 32),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 22,
+                            vertical: 20,
+                          ),
+                          decoration: BoxDecoration(
+                            color: Colors.white,
+                            borderRadius: BorderRadius.circular(22),
+                            boxShadow: const [
+                              BoxShadow(
+                                color: AppTheme.cardShadowColor,
+                                blurRadius: 18,
+                                offset: Offset(0, 10),
+                              ),
+                            ],
+                          ),
+                          child: const Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              SizedBox(
+                                width: 28,
+                                height: 28,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2.8,
+                                  valueColor: AlwaysStoppedAnimation<Color>(
+                                    AppTheme.seedColor,
+                                  ),
+                                ),
+                              ),
+                              SizedBox(height: 14),
+                              Text(
+                                'Processing payment...',
+                                style: TextStyle(
+                                  color: AppTheme.primaryTextColor,
+                                  fontSize: 16,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                                textAlign: TextAlign.center,
+                              ),
+                              SizedBox(height: 6),
+                              Text(
+                                'Please wait while we update your payment status.',
+                                style: TextStyle(
+                                  color: AppTheme.secondaryTextColor,
+                                  fontSize: 13,
+                                  height: 1.4,
+                                ),
+                                textAlign: TextAlign.center,
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
           ),
-        ),
-      ),
+        );
+      },
     );
   }
 }
