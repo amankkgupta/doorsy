@@ -1525,7 +1525,6 @@ class _ChatTabState extends State<ChatTab> {
         return;
       }
       _loadMessages(userId, reset: true);
-      _scrollToBottom();
     });
   }
 
@@ -1656,7 +1655,7 @@ class _ChatTabState extends State<ChatTab> {
       });
       _scrollToBottom();
     } catch (error) {
-      debugPrint('$error');
+      AppLogger.log('Chat send failed: $error');
       if (!mounted) {
         return;
       }
