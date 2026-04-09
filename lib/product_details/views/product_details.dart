@@ -76,6 +76,7 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
     final response = await Supabase.instance.client
         .from('products')
         .select('product_id, product_name, product_name_hindi, product_description, amount, documents, criteria')
+        .eq('is_available', true)
         .eq('product_id', productId)
         .single();
 
@@ -1157,6 +1158,34 @@ class _ApplicantDetailsScreenState extends State<_ApplicantDetailsScreen> {
       .toSet()
       .toList(growable: false);
 
+  InputDecoration _inputDecoration({
+    required String labelText,
+    required String hintText,
+  }) {
+    final border = OutlineInputBorder(
+      borderRadius: BorderRadius.circular(16),
+      borderSide: const BorderSide(
+        color: Color(0xFFDCEBF1),
+      ),
+    );
+
+    return InputDecoration(
+      labelText: labelText,
+      hintText: hintText,
+      filled: true,
+      fillColor: const Color(0xFFF6FBFD),
+      enabledBorder: border,
+      focusedBorder: border.copyWith(
+        borderSide: const BorderSide(
+          color: AppTheme.seedColor,
+          width: 1.2,
+        ),
+      ),
+      disabledBorder: border,
+      border: border,
+    );
+  }
+
   Future<void> _handleSubmit() async {
     _formatNameField();
     final trimmedName = widget.formatApplicantName(_nameController.text);
@@ -1293,6 +1322,8 @@ class _ApplicantDetailsScreenState extends State<_ApplicantDetailsScreen> {
       return;
     }
 
+    FocusManager.instance.primaryFocus?.unfocus();
+
     final initialDocument = _selectedDocumentsByRequirement[requirementName];
 
     final selectedDocuments =
@@ -1337,24 +1368,27 @@ class _ApplicantDetailsScreenState extends State<_ApplicantDetailsScreen> {
             title: const Text('Applicant Details'),
           ),
           body: SafeArea(
-            child: Stack(
-              children: [
-                SingleChildScrollView(
-                  padding: const EdgeInsets.fromLTRB(20, 20, 20, 24),
-                  child: Container(
-                    padding: const EdgeInsets.all(22),
-                    decoration: BoxDecoration(
-                      color: Colors.white,
-                      borderRadius: BorderRadius.circular(28),
-                      boxShadow: const [
-                        BoxShadow(
-                          color: AppTheme.cardShadowColor,
-                          blurRadius: 18,
-                          offset: Offset(0, 10),
-                        ),
-                      ],
-                    ),
-                    child: _isApplied
+            child: GestureDetector(
+              behavior: HitTestBehavior.translucent,
+              onTap: () => FocusManager.instance.primaryFocus?.unfocus(),
+              child: Stack(
+                children: [
+                  SingleChildScrollView(
+                    padding: const EdgeInsets.fromLTRB(16, 16, 16, 20),
+                    child: Container(
+                      padding: const EdgeInsets.all(18),
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        borderRadius: BorderRadius.circular(28),
+                        boxShadow: const [
+                          BoxShadow(
+                            color: AppTheme.cardShadowColor,
+                            blurRadius: 18,
+                            offset: Offset(0, 10),
+                          ),
+                        ],
+                      ),
+                      child: _isApplied
                 ? Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
@@ -1429,7 +1463,7 @@ class _ApplicantDetailsScreenState extends State<_ApplicantDetailsScreen> {
                           height: 1.5,
                         ),
                       ),
-                      const SizedBox(height: 20),
+                      const SizedBox(height: 16),
                       const Text(
                         'Apply for',
                         style: TextStyle(
@@ -1438,7 +1472,7 @@ class _ApplicantDetailsScreenState extends State<_ApplicantDetailsScreen> {
                           fontWeight: FontWeight.w700,
                         ),
                       ),
-                      const SizedBox(height: 8),
+                      const SizedBox(height: 6),
                       RadioGroup<bool>(
                         groupValue: _isMine,
                         onChanged: (value) {
@@ -1479,42 +1513,32 @@ class _ApplicantDetailsScreenState extends State<_ApplicantDetailsScreen> {
                         onTapOutside: (_) => _formatNameField(),
                         textCapitalization: TextCapitalization.words,
                         textInputAction: TextInputAction.next,
-                        decoration: InputDecoration(
+                        decoration: _inputDecoration(
                           labelText: 'Name',
                           hintText: 'Enter your full name',
-                          filled: true,
-                          fillColor: const Color(0xFFF6FBFD),
-                          border: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(16),
-                            borderSide: BorderSide.none,
-                          ),
                         ),
                       ),
-                      const SizedBox(height: 14),
+                      const SizedBox(height: 12),
                       TextField(
                         enabled: !_isLoading,
                         onChanged: (value) {
                           _phoneNumber = value;
                         },
+                        onTapOutside: (_) =>
+                            FocusManager.instance.primaryFocus?.unfocus(),
                         inputFormatters: [
                           FilteringTextInputFormatter.digitsOnly,
                           LengthLimitingTextInputFormatter(10),
                         ],
                         keyboardType: TextInputType.phone,
                         textInputAction: TextInputAction.done,
-                        decoration: InputDecoration(
+                        decoration: _inputDecoration(
                           labelText: 'Phone Number',
                           hintText: 'Enter your phone number',
-                          filled: true,
-                          fillColor: const Color(0xFFF6FBFD),
-                          border: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(16),
-                            borderSide: BorderSide.none,
-                          ),
                         ),
                       ),
                       if (_isMine) ...[
-                        const SizedBox(height: 8),
+                        const SizedBox(height: 6),
                         const Text(
                           'Note: We may call you for the further process.',
                           style: TextStyle(
@@ -1525,7 +1549,7 @@ class _ApplicantDetailsScreenState extends State<_ApplicantDetailsScreen> {
                         ),
                       ],
                       if (!_isMine) ...[
-                        const SizedBox(height: 22),
+                        const SizedBox(height: 18),
                         const Text(
                           'Support Number',
                           style: TextStyle(
@@ -1534,30 +1558,26 @@ class _ApplicantDetailsScreenState extends State<_ApplicantDetailsScreen> {
                             fontWeight: FontWeight.w700,
                           ),
                         ),
-                        const SizedBox(height: 10),
+                        const SizedBox(height: 8),
                         TextField(
                           enabled: !_isLoading,
                           onChanged: (value) {
                             _supportPhoneNumber = value;
                           },
+                          onTapOutside: (_) =>
+                              FocusManager.instance.primaryFocus?.unfocus(),
                           inputFormatters: [
                             FilteringTextInputFormatter.digitsOnly,
                             LengthLimitingTextInputFormatter(10),
                           ],
                           keyboardType: TextInputType.phone,
                           textInputAction: TextInputAction.done,
-                          decoration: InputDecoration(
+                          decoration: _inputDecoration(
                             labelText: 'Support Number',
                             hintText: 'Enter support phone number',
-                            filled: true,
-                            fillColor: const Color(0xFFF6FBFD),
-                            border: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(16),
-                              borderSide: BorderSide.none,
-                            ),
                           ),
                         ),
-                        const SizedBox(height: 8),
+                        const SizedBox(height: 6),
                         const Text(
                           'Note: This is only for support and contact. We may call on this number for the further process.',
                           style: TextStyle(
@@ -1567,7 +1587,7 @@ class _ApplicantDetailsScreenState extends State<_ApplicantDetailsScreen> {
                           ),
                         ),
                       ],
-                      const SizedBox(height: 20),
+                      const SizedBox(height: 16),
                       const Text(
                         'Documents',
                         style: TextStyle(
@@ -1576,7 +1596,7 @@ class _ApplicantDetailsScreenState extends State<_ApplicantDetailsScreen> {
                           fontWeight: FontWeight.w700,
                         ),
                       ),
-                      const SizedBox(height: 8),
+                      const SizedBox(height: 6),
                       if (widget.requiredDocuments.isEmpty) ...[
                         const SizedBox(height: 8),
                         const Text(
@@ -1596,10 +1616,10 @@ class _ApplicantDetailsScreenState extends State<_ApplicantDetailsScreen> {
                               .toString();
 
                           return Padding(
-                            padding: const EdgeInsets.only(bottom: 12),
+                            padding: const EdgeInsets.only(bottom: 10),
                             child: Container(
                               width: double.infinity,
-                              padding: const EdgeInsets.all(14),
+                              padding: const EdgeInsets.all(12),
                               decoration: BoxDecoration(
                                 color: const Color(0xFFF6FBFD),
                                 borderRadius: BorderRadius.circular(16),
@@ -1628,7 +1648,7 @@ class _ApplicantDetailsScreenState extends State<_ApplicantDetailsScreen> {
                                           overflow: TextOverflow.ellipsis,
                                         ),
                                       ),
-                                      const SizedBox(width: 12),
+                                      const SizedBox(width: 10),
                                       OutlinedButton(
                                         onPressed: isBusy
                                             ? null
@@ -1667,7 +1687,7 @@ class _ApplicantDetailsScreenState extends State<_ApplicantDetailsScreen> {
                                     ],
                                   ),
                                   if (selectedDocument != null) ...[
-                                    const SizedBox(height: 6),
+                                    const SizedBox(height: 5),
                                     Container(
                                       width: double.infinity,
                                       padding: const EdgeInsets.symmetric(
@@ -1708,7 +1728,7 @@ class _ApplicantDetailsScreenState extends State<_ApplicantDetailsScreen> {
                           ),
                         ),
                       ],
-                      const SizedBox(height: 18),
+                      const SizedBox(height: 14),
                       InkWell(
                         borderRadius: BorderRadius.circular(12),
                         onTap: isBusy
@@ -1777,7 +1797,7 @@ class _ApplicantDetailsScreenState extends State<_ApplicantDetailsScreen> {
                         ),
                       ),
                       if (_errorMessage != null) ...[
-                        const SizedBox(height: 12),
+                        const SizedBox(height: 10),
                         Text(
                           _errorMessage!,
                           style: const TextStyle(
@@ -1786,7 +1806,7 @@ class _ApplicantDetailsScreenState extends State<_ApplicantDetailsScreen> {
                           ),
                         ),
                       ],
-                      const SizedBox(height: 18),
+                      const SizedBox(height: 14),
                       SizedBox(
                         width: double.infinity,
                         height: 48,
@@ -1887,7 +1907,8 @@ class _ApplicantDetailsScreenState extends State<_ApplicantDetailsScreen> {
                       ),
                     ),
                   ),
-              ],
+                ],
+              ),
             ),
           ),
         );

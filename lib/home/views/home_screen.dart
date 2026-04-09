@@ -631,7 +631,7 @@ class _SupportTabState extends State<SupportTab> {
   Object? _error;
 
   Future<List<Map<String, dynamic>>> _fetchRequirements(String userId) async {
-    final response = await Supabase.instance.client
+      final response = await Supabase.instance.client
         .from('requirements')
         .select('''
           requirement_id,
@@ -699,6 +699,9 @@ class _SupportTabState extends State<SupportTab> {
     final client = Supabase.instance.client;
     final requirementId = requirement['requirement_id'];
     final orderId = (requirement['order_id'] ?? '').toString();
+    final userId = client.auth.currentUser?.id;
+    final documentType =
+        (requirement['requirement_type'] ?? '').toString().trim();
 
     final rows = selectedDocumentIds
         .where((documentId) => documentId != null)
@@ -706,6 +709,8 @@ class _SupportTabState extends State<SupportTab> {
           (documentId) => {
             'order_id': orderId,
             'vault_document_id': documentId,
+            if (userId != null && userId.isNotEmpty) 'user_id': userId,
+            if (documentType.isNotEmpty) 'document_type': documentType,
           },
         )
         .toList(growable: false);
@@ -715,6 +720,61 @@ class _SupportTabState extends State<SupportTab> {
     }
 
     await client.from('documents').insert(rows);
+
+    await client
+        .from('requirements')
+        .update({'is_fixed': true})
+        .eq('requirement_id', requirementId);
+
+    if (!mounted) {
+      return;
+    }
+
+    setState(() {
+      _requirements = _requirements
+          .where((item) => item['requirement_id'] != requirementId)
+          .toList(growable: false);
+    });
+  }
+
+  Future<void> _submitTextRequirement({
+    required Map<String, dynamic> requirement,
+    required String textValue,
+  }) async {
+    final client = Supabase.instance.client;
+    final requirementId = requirement['requirement_id'];
+    final orderId = (requirement['order_id'] ?? '').toString();
+    final requirementName =
+        (requirement['requirement_name'] ?? 'Requirement').toString();
+    final userId = client.auth.currentUser?.id;
+    final documentType =
+        (requirement['requirement_type'] ?? '').toString().trim();
+    final trimmedValue = textValue.trim();
+
+    if (trimmedValue.isEmpty || userId == null || userId.isEmpty) {
+      return;
+    }
+
+    final vaultResponse = await client
+        .from('vault')
+        .insert({
+          'user_id': userId,
+          'name': requirementName,
+          'value': trimmedValue,
+          'type': 'text',
+        })
+        .select('id')
+        .single();
+
+    final vaultDocumentId = vaultResponse['id'];
+    if (vaultDocumentId == null) {
+      throw Exception('Unable to save text in vault.');
+    }
+
+    await client.from('documents').insert({
+      'order_id': orderId,
+      'vault_document_id': vaultDocumentId,
+    });
 
     await client
         .from('requirements')
@@ -742,8 +802,11 @@ class _SupportTabState extends State<SupportTab> {
         (requirement['requirement_desc'] ??
                 'Provide the requested document to continue.')
             .toString();
+    final requirementType =
+        (requirement['requirement_type'] ?? 'file').toString().trim().toLowerCase();
     final parentContext = context;
     Map<String, dynamic>? selectedDocument;
+    final textController = TextEditingController();
     bool isSubmitting = false;
     String? errorMessage;
     bool didSubmit = false;
@@ -779,7 +842,14 @@ class _SupportTabState extends State<SupportTab> {
             }
 
             Future<void> handleSubmit() async {
-              if (selectedDocument == null) {
+              if (requirementType == 'text') {
+                if (textController.text.trim().isEmpty) {
+                  setDialogState(() {
+                    errorMessage = 'Please enter the requested text.';
+                  });
+                  return;
+                }
+              } else if (selectedDocument == null) {
                 setDialogState(() {
                   errorMessage = 'Please select a document from Secure Vault.';
                 });
@@ -792,16 +862,24 @@ class _SupportTabState extends State<SupportTab> {
               });
 
               try {
-                await _submitRequirement(
-                  requirement: requirement,
-                  selectedDocumentIds: [selectedDocument!['id']],
-                );
+                if (requirementType == 'text') {
+                  await _submitTextRequirement(
+                    requirement: requirement,
+                    textValue: textController.text,
+                  );
+                } else {
+                  await _submitRequirement(
+                    requirement: requirement,
+                    selectedDocumentIds: [selectedDocument!['id']],
+                  );
+                }
 
                 didSubmit = true;
                 if (dialogContext.mounted) {
                   Navigator.of(dialogContext).pop();
                 }
-              } catch (_) {
+              } catch (error) {
+                print(error);
                 setDialogState(() {
                   isSubmitting = false;
                   errorMessage = 'Unable to submit right now. Please try again.';
@@ -844,65 +922,83 @@ class _SupportTabState extends State<SupportTab> {
                       ),
                     ),
                     const SizedBox(height: 20),
-                    SizedBox(
-                      width: double.infinity,
-                      child: OutlinedButton(
-                        onPressed: isSubmitting ? null : handleSelectDocument,
-                        style: OutlinedButton.styleFrom(
-                          foregroundColor: AppTheme.seedColor,
-                          side: const BorderSide(color: AppTheme.seedColor),
-                          padding: const EdgeInsets.symmetric(vertical: 14),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(16),
-                          ),
-                        ),
-                        child: Text(
-                          selectedDocument == null
-                              ? 'Select from Secure Vault'
-                              : 'Change selected document',
-                          style: const TextStyle(
-                            fontSize: 15,
-                            fontWeight: FontWeight.w700,
+                    if (requirementType == 'text') ...[
+                      TextField(
+                        controller: textController,
+                        maxLines: 5,
+                        enabled: !isSubmitting,
+                        decoration: InputDecoration(
+                          labelText: 'Text Value',
+                          alignLabelWithHint: true,
+                          filled: true,
+                          fillColor: const Color(0xFFF4FAFC),
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(18),
+                            borderSide: BorderSide.none,
                           ),
                         ),
                       ),
-                    ),
-                    if (selectedDocument != null) ...[
-                      const SizedBox(height: 12),
-                      Container(
+                    ] else ...[
+                      SizedBox(
                         width: double.infinity,
-                        padding: const EdgeInsets.all(14),
-                        decoration: BoxDecoration(
-                          color: const Color(0xFFF6FBFD),
-                          borderRadius: BorderRadius.circular(16),
-                          border: Border.all(
-                            color: const Color(0xFFDCEBF1),
+                        child: OutlinedButton(
+                          onPressed: isSubmitting ? null : handleSelectDocument,
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: AppTheme.seedColor,
+                            side: const BorderSide(color: AppTheme.seedColor),
+                            padding: const EdgeInsets.symmetric(vertical: 14),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(16),
+                            ),
+                          ),
+                          child: Text(
+                            selectedDocument == null
+                                ? 'Select from Secure Vault'
+                                : 'Change selected document',
+                            style: const TextStyle(
+                              fontSize: 15,
+                              fontWeight: FontWeight.w700,
+                            ),
                           ),
                         ),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            const Text(
-                              'Selected file',
-                              style: TextStyle(
-                                color: AppTheme.secondaryTextColor,
-                                fontSize: 12,
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                            const SizedBox(height: 6),
-                            Text(
-                              selectedName,
-                              style: const TextStyle(
-                                color: AppTheme.primaryTextColor,
-                                fontSize: 14,
-                                fontWeight: FontWeight.w600,
-                                height: 1.4,
-                              ),
-                            ),
-                          ],
-                        ),
                       ),
+                      if (selectedDocument != null) ...[
+                        const SizedBox(height: 12),
+                        Container(
+                          width: double.infinity,
+                          padding: const EdgeInsets.all(14),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFF6FBFD),
+                            borderRadius: BorderRadius.circular(16),
+                            border: Border.all(
+                              color: const Color(0xFFDCEBF1),
+                            ),
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              const Text(
+                                'Selected file',
+                                style: TextStyle(
+                                  color: AppTheme.secondaryTextColor,
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                              const SizedBox(height: 6),
+                              Text(
+                                selectedName,
+                                style: const TextStyle(
+                                  color: AppTheme.primaryTextColor,
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.w600,
+                                  height: 1.4,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
                     ],
                     if (errorMessage != null) ...[
                       const SizedBox(height: 12),
@@ -991,6 +1087,8 @@ class _SupportTabState extends State<SupportTab> {
         ),
       );
     }
+
+    textController.dispose();
   }
 
   @override
@@ -1162,7 +1260,9 @@ class _RequirementTile extends StatelessWidget {
     final requirementDesc =
         (requirement['requirement_desc'] ?? 'No description available.')
             .toString();
-    final actionLabel = 'Add';
+    final requirementType =
+        (requirement['requirement_type'] ?? 'file').toString().trim().toLowerCase();
+    final actionLabel = requirementType == 'text' ? 'Fix' : 'Add';
 
     return Container(
       margin: const EdgeInsets.only(bottom: 14),

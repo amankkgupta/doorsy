@@ -24,6 +24,9 @@ class DocumentsScreen extends StatefulWidget {
 
 class _DocumentsScreenState extends State<DocumentsScreen> {
   static const String _documentsBucket = 'documents';
+  static String? _cachedUserId;
+  static List<Map<String, dynamic>> _cachedDocuments = const [];
+  static bool _hasCachedDocuments = false;
 
   List<Map<String, dynamic>> _documents = const [];
   late Set<Object?> _selectedDocumentIds;
@@ -34,14 +37,37 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
   void initState() {
     super.initState();
     _selectedDocumentIds = widget.initialSelectedDocumentIds.toSet();
-    _loadDocuments();
+    final userId = Supabase.instance.client.auth.currentUser?.id;
+    if (_hasCachedDocuments && _cachedUserId == userId) {
+      _documents = _cachedDocuments
+          .map((item) => Map<String, dynamic>.from(item))
+          .toList(growable: false);
+      _isLoading = false;
+      _error = null;
+    } else {
+      _loadDocuments();
+    }
   }
 
-  Future<void> _loadDocuments() async {
+  Future<void> _loadDocuments({bool forceRefresh = false}) async {
     final userId = Supabase.instance.client.auth.currentUser?.id;
     if (userId == null || userId.isEmpty) {
       setState(() {
         _documents = const [];
+        _isLoading = false;
+        _error = null;
+      });
+      _cachedUserId = userId;
+      _cachedDocuments = const [];
+      _hasCachedDocuments = true;
+      return;
+    }
+
+    if (!forceRefresh && _hasCachedDocuments && _cachedUserId == userId) {
+      setState(() {
+        _documents = _cachedDocuments
+            .map((item) => Map<String, dynamic>.from(item))
+            .toList(growable: false);
         _isLoading = false;
         _error = null;
       });
@@ -68,6 +94,11 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
             .where((item) => (item['name'] ?? '').toString().trim().isNotEmpty)
             .toList(growable: false);
       });
+      _cachedUserId = userId;
+      _cachedDocuments = _documents
+          .map((item) => Map<String, dynamic>.from(item))
+          .toList(growable: false);
+      _hasCachedDocuments = true;
     } catch (error) {
       debugPrint('$error');
       if (!mounted) {
@@ -447,7 +478,7 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
       return;
     }
 
-    await _loadDocuments();
+    await _loadDocuments(forceRefresh: true);
 
     if (!mounted) {
       return;
@@ -542,6 +573,10 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
             .where((item) => item['id'] != documentId)
             .toList(growable: false);
       });
+      _cachedDocuments = _documents
+          .map((item) => Map<String, dynamic>.from(item))
+          .toList(growable: false);
+      _hasCachedDocuments = true;
 
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
@@ -598,6 +633,13 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
     return Scaffold(
       appBar: AppBar(
         title: const Text('Secure Vault'),
+        actions: [
+          IconButton(
+            onPressed: _isLoading ? null : () => _loadDocuments(forceRefresh: true),
+            icon: const Icon(Icons.refresh_rounded),
+            tooltip: 'Refresh vault',
+          ),
+        ],
       ),
       bottomNavigationBar: SafeArea(
         minimum: const EdgeInsets.fromLTRB(20, 12, 20, 20),

@@ -1,9 +1,9 @@
 import 'dart:io';
 
+import 'package:file_saver/file_saver.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:path_provider/path_provider.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'package:doorsy/app_theme.dart';
@@ -17,14 +17,15 @@ class OrderDetailsScreen extends StatefulWidget {
 
 class _OrderDetailsScreenState extends State<OrderDetailsScreen> {
   static const String _documentsBucket = 'documents';
-  static const String _downloadFolderName = 'Doorsy';
 
   Future<Map<String, dynamic>>? _orderFuture;
   String? _orderId;
+  ScaffoldMessengerState? _scaffoldMessenger;
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    _scaffoldMessenger = ScaffoldMessenger.maybeOf(context);
 
     final orderId = ModalRoute.of(context)!.settings.arguments as String;
     if (_orderId == orderId) {
@@ -33,6 +34,17 @@ class _OrderDetailsScreenState extends State<OrderDetailsScreen> {
 
     _orderId = orderId;
     _orderFuture = _fetchOrderDetails(orderId);
+  }
+
+  void _showSnackBar(SnackBar snackBar) {
+    final messenger = _scaffoldMessenger;
+    if (!mounted || messenger == null) {
+      return;
+    }
+
+    messenger
+      ..hideCurrentSnackBar()
+      ..showSnackBar(snackBar);
   }
 
   Future<Map<String, dynamic>> _fetchOrderDetails(String orderId) async {
@@ -113,16 +125,12 @@ class _OrderDetailsScreenState extends State<OrderDetailsScreen> {
   }
 
   Future<void> _downloadDocument(String url, String name) async {
-    if (mounted) {
-      ScaffoldMessenger.of(context)
-        ..hideCurrentSnackBar()
-        ..showSnackBar(
-          const SnackBar(
-            content: Text('Downloading document...'),
-            duration: Duration(seconds: 1),
-          ),
-        );
-    }
+    _showSnackBar(
+      const SnackBar(
+        content: Text('Downloading document...'),
+        duration: Duration(seconds: 1),
+      ),
+    );
 
     final resolvedUrl = await _resolveDocumentUrl(url);
     final uri = Uri.tryParse(resolvedUrl);
@@ -131,9 +139,7 @@ class _OrderDetailsScreenState extends State<OrderDetailsScreen> {
         return;
       }
 
-      ScaffoldMessenger.of(context)
-        ..hideCurrentSnackBar()
-        ..showSnackBar(
+      _showSnackBar(
         const SnackBar(
           content: Text('Unable to download document'),
           duration: Duration(seconds: 1),
@@ -143,9 +149,7 @@ class _OrderDetailsScreenState extends State<OrderDetailsScreen> {
     }
 
     try {
-      final directory = await _downloadDirectory();
       final safeName = _safeFileName(name, uri);
-      final file = File('${directory.path}/$safeName');
       final client = HttpClient();
       final request = await client.getUrl(uri);
       final response = await request.close();
@@ -158,29 +162,48 @@ class _OrderDetailsScreenState extends State<OrderDetailsScreen> {
       }
 
       final bytes = await consolidateHttpClientResponseBytes(response);
-      await file.writeAsBytes(bytes, flush: true);
       client.close(force: true);
+      final fileExtension = _fileExtension(safeName);
+      final fileNameWithoutExtension = _fileNameWithoutExtension(safeName);
+      final mimeType = _mimeTypeForFileName(safeName);
+
+      if (Platform.isAndroid) {
+        await FileSaver.instance.saveAs(
+          name: fileNameWithoutExtension,
+          bytes: bytes,
+          fileExtension: fileExtension,
+          mimeType: mimeType,
+        );
+      } else {
+        await FileSaver.instance.saveFile(
+          name: fileNameWithoutExtension,
+          bytes: bytes,
+          fileExtension: fileExtension,
+          mimeType: mimeType,
+        );
+      }
 
       if (!mounted) {
         return;
       }
 
-      ScaffoldMessenger.of(context)
-        ..hideCurrentSnackBar()
-        ..showSnackBar(
+      _showSnackBar(
         SnackBar(
-          content: Text('Downloaded ${file.path.split('/').last}'),
+          content: Text(
+            Platform.isAndroid
+                ? 'Choose Downloads or Pictures to save $safeName'
+                : 'Saved $safeName',
+          ),
           duration: const Duration(seconds: 2),
         ),
       );
-    } catch (_) {
+    } catch (e) {
+      print(e);
       if (!mounted) {
         return;
       }
 
-      ScaffoldMessenger.of(context)
-        ..hideCurrentSnackBar()
-        ..showSnackBar(
+      _showSnackBar(
         const SnackBar(
           content: Text('Unable to download document'),
           duration: Duration(seconds: 1),
@@ -205,43 +228,6 @@ class _OrderDetailsScreenState extends State<OrderDetailsScreen> {
         .createSignedUrl(trimmed, 60 * 5);
   }
 
-  Future<Directory> _downloadDirectory() async {
-    if (Platform.isAndroid) {
-      final picturesDirectory = Directory(
-        '/storage/emulated/0/Pictures/$_downloadFolderName',
-      );
-      try {
-        if (!await picturesDirectory.exists()) {
-          await picturesDirectory.create(recursive: true);
-        }
-        return picturesDirectory;
-      } catch (_) {}
-
-      final scopedPicturesDirectories = await getExternalStorageDirectories(
-        type: StorageDirectory.pictures,
-      );
-      if (scopedPicturesDirectories != null &&
-          scopedPicturesDirectories.isNotEmpty) {
-        final appPicturesDirectory = Directory(
-          '${scopedPicturesDirectories.first.path}/$_downloadFolderName',
-        );
-        if (!await appPicturesDirectory.exists()) {
-          await appPicturesDirectory.create(recursive: true);
-        }
-        return appPicturesDirectory;
-      }
-    }
-
-    final documentsDirectory = await getApplicationDocumentsDirectory();
-    final appDocumentsDirectory = Directory(
-      '${documentsDirectory.path}/$_downloadFolderName',
-    );
-    if (!await appDocumentsDirectory.exists()) {
-      await appDocumentsDirectory.create(recursive: true);
-    }
-    return appDocumentsDirectory;
-  }
-
   String _safeFileName(String name, Uri uri) {
     final trimmedName = name.trim();
     final sanitizedName = trimmedName
@@ -264,6 +250,40 @@ class _OrderDetailsScreenState extends State<OrderDetailsScreen> {
     }
 
     return hasExtension ? '$sanitizedName.$uriExtension' : sanitizedName;
+  }
+
+  String _fileExtension(String fileName) {
+    final parts = fileName.split('.');
+    if (parts.length < 2) {
+      return '';
+    }
+    return parts.last;
+  }
+
+  String _fileNameWithoutExtension(String fileName) {
+    final parts = fileName.split('.');
+    if (parts.length < 2) {
+      return fileName;
+    }
+    parts.removeLast();
+    return parts.join('.');
+  }
+
+  MimeType _mimeTypeForFileName(String fileName) {
+    final extension = fileName.split('.').last.toLowerCase();
+    switch (extension) {
+      case 'pdf':
+        return MimeType.pdf;
+      case 'jpg':
+      case 'jpeg':
+        return MimeType.jpeg;
+      case 'png':
+        return MimeType.png;
+      case 'webp':
+        return MimeType.webp;
+      default:
+        return MimeType.other;
+    }
   }
 
   @override

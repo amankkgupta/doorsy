@@ -62,6 +62,7 @@ class HomeViewModel extends ChangeNotifier {
       final publicResponse = await Supabase.instance.client
           .from('products')
           .select('product_id, product_name, product_name_hindi')
+          .eq('is_available', true)
           .filter('user_id', 'is', null)
           .order('product_id');
 
@@ -72,6 +73,7 @@ class HomeViewModel extends ChangeNotifier {
                 await Supabase.instance.client
                     .from('products')
                     .select('product_id, product_name, product_name_hindi')
+                    .eq('is_available', true)
                     .eq('user_id', userId)
                     .order('product_id'),
               );
