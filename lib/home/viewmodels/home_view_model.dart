@@ -27,6 +27,7 @@ class HomeViewModel extends ChangeNotifier {
   bool _isLoadingProducts = false;
   bool _isLoadingNews = false;
   bool _isLoadingBanners = false;
+  bool _isLoadingChatUnreadCount = false;
   bool _hasLoadedNewsPreview = false;
   bool _hasLoadedBanners = false;
   String? _productsError;
@@ -36,14 +37,17 @@ class HomeViewModel extends ChangeNotifier {
   List<ServiceItem> _personalizedServices = const [];
   List<NewsItem> _latestNews = const [];
   List<String> _bannerUrls = const [];
+  int _chatUnreadCount = 0;
   String? _loadedProductsForUserId;
   String? _pendingProductsForUserId;
+  String? _loadedChatUnreadForUserId;
   Future<void> Function()? _ordersRefreshAction;
 
   int get currentIndex => _currentIndex;
   bool get isLoadingProducts => _isLoadingProducts;
   bool get isLoadingNews => _isLoadingNews;
   bool get isLoadingBanners => _isLoadingBanners;
+  bool get isLoadingChatUnreadCount => _isLoadingChatUnreadCount;
   String? get productsError => _productsError;
   String? get newsError => _newsError;
   String? get bannersError => _bannersError;
@@ -52,6 +56,7 @@ class HomeViewModel extends ChangeNotifier {
       List.unmodifiable(_personalizedServices);
   List<NewsItem> get latestNews => List.unmodifiable(_latestNews);
   List<String> get bannerUrls => List.unmodifiable(_bannerUrls);
+  int get chatUnreadCount => _chatUnreadCount;
 
   Future<void> loadProducts([String? userId]) async {
     _isLoadingProducts = true;
@@ -160,8 +165,7 @@ class HomeViewModel extends ChangeNotifier {
           .map((item) => (item['banner_url'] ?? '').toString())
           .where((url) => url.isNotEmpty)
           .toList(growable: false);
-    } catch (e) {
-      print(e);
+    } catch (_) {
       _bannersError = 'Unable to load banners right now.';
     } finally {
       _isLoadingBanners = false;
@@ -208,6 +212,70 @@ class HomeViewModel extends ChangeNotifier {
     }
 
     await loadLatestNewsPreview();
+  }
+
+  Future<void> loadChatUnreadCount(String userId) async {
+    if (userId.isEmpty) {
+      return;
+    }
+
+    _isLoadingChatUnreadCount = true;
+    notifyListeners();
+
+    try {
+      final response = await Supabase.instance.client
+          .from('conversations')
+          .select('user_unread')
+          .eq('user_id', userId)
+          .maybeSingle();
+
+      _chatUnreadCount = int.tryParse(
+            (response?['user_unread'] ?? 0).toString(),
+          ) ??
+          0;
+      _loadedChatUnreadForUserId = userId;
+    } catch (_) {
+      _chatUnreadCount = 0;
+    } finally {
+      _isLoadingChatUnreadCount = false;
+      notifyListeners();
+    }
+  }
+
+  Future<void> syncChatUnreadCount(String? userId) async {
+    if (userId == null || userId.isEmpty) {
+      if (_chatUnreadCount != 0 || _loadedChatUnreadForUserId != null) {
+        _chatUnreadCount = 0;
+        _loadedChatUnreadForUserId = null;
+        notifyListeners();
+      }
+      return;
+    }
+
+    if (_loadedChatUnreadForUserId == userId || _isLoadingChatUnreadCount) {
+      return;
+    }
+
+    await loadChatUnreadCount(userId);
+  }
+
+  Future<void> resetChatUnreadCount(String userId) async {
+    if (userId.isEmpty) {
+      return;
+    }
+
+    if (_chatUnreadCount != 0) {
+      _chatUnreadCount = 0;
+      notifyListeners();
+    }
+
+    try {
+      await Supabase.instance.client
+          .from('conversations')
+          .update({'user_unread': 0})
+          .eq('user_id', userId);
+      _loadedChatUnreadForUserId = userId;
+    } catch (_) {}
   }
 
   void updateCurrentIndex(int index) {

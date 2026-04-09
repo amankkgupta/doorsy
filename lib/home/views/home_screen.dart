@@ -5,8 +5,10 @@ import 'package:provider/provider.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'package:doorsy/app_routes.dart';
+import 'package:doorsy/app_logger.dart';
 import 'package:doorsy/app_theme.dart';
 import 'package:doorsy/auth/viewmodels/auth_view_model.dart';
+import 'package:doorsy/payments/payment_gateway_config.dart';
 import 'package:doorsy/profile/views/documents_screen.dart';
 import 'package:doorsy/profile/views/profile_tab.dart';
 
@@ -14,13 +16,33 @@ import '../models/service_item.dart';
 import 'latest_news_screen.dart';
 import '../viewmodels/home_view_model.dart';
 
-class HomeScreen extends StatelessWidget {
+class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
 
   @override
+  State<HomeScreen> createState() => _HomeScreenState();
+}
+
+class _HomeScreenState extends State<HomeScreen> {
+  String? _lastUnreadUserId;
+
+  @override
   Widget build(BuildContext context) {
-    return Consumer<HomeViewModel>(
-      builder: (context, viewModel, _) {
+    return Consumer2<HomeViewModel, AuthViewModel>(
+      builder: (context, viewModel, authViewModel, _) {
+        final userId = authViewModel.user?.id;
+
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!mounted) {
+            return;
+          }
+
+          if (_lastUnreadUserId != userId) {
+            _lastUnreadUserId = userId;
+            viewModel.syncChatUnreadCount(userId);
+          }
+        });
+
         final pages = [
           HomeTab(viewModel: viewModel),
           const SupportTab(),
@@ -37,7 +59,7 @@ class HomeScreen extends StatelessWidget {
           bottomNavigationBar: NavigationBar(
             height: 76,
             selectedIndex: viewModel.currentIndex,
-            destinations: const [
+            destinations: [
               NavigationDestination(
                 icon: Icon(Icons.home_outlined),
                 selectedIcon: Icon(Icons.home_rounded),
@@ -49,8 +71,16 @@ class HomeScreen extends StatelessWidget {
                 label: 'Requests',
               ),
               NavigationDestination(
-                icon: Icon(Icons.chat_bubble_outline_rounded),
-                selectedIcon: Icon(Icons.chat_bubble_rounded),
+                icon: Badge(
+                  isLabelVisible: viewModel.chatUnreadCount > 0,
+                  label: Text(viewModel.chatUnreadCount.toString()),
+                  child: const Icon(Icons.chat_bubble_outline_rounded),
+                ),
+                selectedIcon: Badge(
+                  isLabelVisible: viewModel.chatUnreadCount > 0,
+                  label: Text(viewModel.chatUnreadCount.toString()),
+                  child: const Icon(Icons.chat_bubble_rounded),
+                ),
                 label: 'Chats',
               ),
               NavigationDestination(
@@ -64,7 +94,14 @@ class HomeScreen extends StatelessWidget {
                 label: 'Profile',
               ),
             ],
-            onDestinationSelected: viewModel.updateCurrentIndex,
+            onDestinationSelected: (index) {
+              viewModel.updateCurrentIndex(index);
+              if (index == HomeViewModel.chatTabIndex &&
+                  userId != null &&
+                  userId.isNotEmpty) {
+                viewModel.resetChatUnreadCount(userId);
+              }
+            },
           ),
         );
       },
@@ -700,9 +737,6 @@ class _SupportTabState extends State<SupportTab> {
     final requirementId = requirement['requirement_id'];
     final orderId = (requirement['order_id'] ?? '').toString();
     final userId = client.auth.currentUser?.id;
-    final documentType =
-        (requirement['requirement_type'] ?? '').toString().trim();
-
     final rows = selectedDocumentIds
         .where((documentId) => documentId != null)
         .map(
@@ -710,7 +744,6 @@ class _SupportTabState extends State<SupportTab> {
             'order_id': orderId,
             'vault_document_id': documentId,
             if (userId != null && userId.isNotEmpty) 'user_id': userId,
-            if (documentType.isNotEmpty) 'document_type': documentType,
           },
         )
         .toList(growable: false);
@@ -747,8 +780,6 @@ class _SupportTabState extends State<SupportTab> {
     final requirementName =
         (requirement['requirement_name'] ?? 'Requirement').toString();
     final userId = client.auth.currentUser?.id;
-    final documentType =
-        (requirement['requirement_type'] ?? '').toString().trim();
     final trimmedValue = textValue.trim();
 
     if (trimmedValue.isEmpty || userId == null || userId.isEmpty) {
@@ -879,7 +910,6 @@ class _SupportTabState extends State<SupportTab> {
                   Navigator.of(dialogContext).pop();
                 }
               } catch (error) {
-                print(error);
                 setDialogState(() {
                   isSubmitting = false;
                   errorMessage = 'Unable to submit right now. Please try again.';
@@ -1376,6 +1406,7 @@ class _ChatTabState extends State<ChatTab> {
   bool _isSending = false;
   bool _hasMoreMessages = true;
   Object? _error;
+  bool _hasResetUnreadForActiveSession = false;
 
   Future<List<Map<String, dynamic>>> _fetchMessages(
     String userId, {
@@ -1469,7 +1500,76 @@ class _ChatTabState extends State<ChatTab> {
     });
   }
 
+  Future<void> _updateConversationAfterSend(
+    String userId,
+    String messageId,
+  ) async {
+    try {
+      final modifiedAt = DateTime.now().toIso8601String();
+      final existingConversation = await Supabase.instance.client
+          .from('conversations')
+          .select('support_unread')
+          .eq('user_id', userId)
+          .maybeSingle();
+
+      final currentSupportUnread =
+          int.tryParse(
+            (existingConversation?['support_unread'] ?? 0).toString(),
+          ) ??
+          0;
+
+      if (existingConversation == null) {
+        await Supabase.instance.client.from('conversations').insert({
+          'user_id': userId,
+          'message_id': messageId,
+          'user_unread': 0,
+          'support_unread': 1,
+          'modified_at': modifiedAt,
+        });
+        return;
+      }
+
+      await Supabase.instance.client
+          .from('conversations')
+          .update({
+            'message_id': messageId,
+            'support_unread': currentSupportUnread + 1,
+            'modified_at': modifiedAt,
+          })
+          .eq('user_id', userId);
+    } catch (error) {
+      AppLogger.log('Conversation update failed: $error');
+    }
+  }
+
+  void _markChatRead(HomeViewModel homeViewModel, String userId) {
+    if (_hasResetUnreadForActiveSession) {
+      return;
+    }
+
+    _hasResetUnreadForActiveSession = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) {
+        return;
+      }
+      homeViewModel.resetChatUnreadCount(userId);
+    });
+  }
+
   Future<void> _sendMessage(String userId) async {
+    if (PaymentGatewayConfig.isChatSendingDisabled) {
+      if (!mounted) {
+        return;
+      }
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Feature is disabled for now. Will be activated soon.'),
+          duration: Duration(seconds: 2),
+        ),
+      );
+      return;
+    }
+
     final message = _messageController.text.trim();
     if (message.isEmpty || _isSending) {
       return;
@@ -1480,10 +1580,19 @@ class _ChatTabState extends State<ChatTab> {
     });
 
     try {
-      await Supabase.instance.client.from('chats').insert({
-        'sender_id': userId,
-        'message': message,
-      });
+      final insertedMessage = await Supabase.instance.client
+          .from('chats')
+          .insert({
+            'sender_id': userId,
+            'message': message,
+          })
+          .select('message_id')
+          .single();
+
+      final messageId = (insertedMessage['message_id'] ?? '').toString();
+      if (messageId.isNotEmpty) {
+        await _updateConversationAfterSend(userId, messageId);
+      }
 
       if (!mounted) {
         return;
@@ -1547,6 +1656,7 @@ class _ChatTabState extends State<ChatTab> {
     final homeViewModel = context.watch<HomeViewModel>();
     final userId = authViewModel.user?.id;
     final bottomInset = MediaQuery.of(context).viewInsets.bottom;
+    final isChatSendingDisabled = PaymentGatewayConfig.isChatSendingDisabled;
 
     if (userId == null || userId.isEmpty) {
       _messages.clear();
@@ -1570,6 +1680,7 @@ class _ChatTabState extends State<ChatTab> {
       _error = null;
       _hasLoadedInSession = false;
       _hasMoreMessages = true;
+      _hasResetUnreadForActiveSession = false;
       _lastUserId = userId;
     }
 
@@ -1585,9 +1696,12 @@ class _ChatTabState extends State<ChatTab> {
       _scheduleLoad(userId);
     }
     if (isChatActive) {
+      _markChatRead(homeViewModel, userId);
       WidgetsBinding.instance.addPostFrameCallback((_) {
         _scrollToBottom();
       });
+    } else {
+      _hasResetUnreadForActiveSession = false;
     }
     _lastIndex = homeViewModel.currentIndex;
 
@@ -1722,64 +1836,105 @@ class _ChatTabState extends State<ChatTab> {
                     ),
             ),
             const SizedBox(height: 12),
-            Container(
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(22),
-                boxShadow: const [
-                  BoxShadow(
-                    color: AppTheme.cardShadowColor,
-                    blurRadius: 16,
-                    offset: Offset(0, 8),
-                  ),
-                ],
-              ),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: TextField(
-                      controller: _messageController,
-                      minLines: 1,
-                      maxLines: 4,
-                      decoration: const InputDecoration(
-                        hintText: 'Type a message',
-                        border: InputBorder.none,
-                        isCollapsed: true,
+            if (isChatSendingDisabled)
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 14,
+                ),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFFFF4E5),
+                  borderRadius: BorderRadius.circular(18),
+                  border: Border.all(color: const Color(0xFFFFD8A8)),
+                ),
+                child: const Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Padding(
+                      padding: EdgeInsets.only(top: 2),
+                      child: Icon(
+                        Icons.info_outline_rounded,
+                        color: Color(0xFFB56A00),
+                        size: 20,
                       ),
                     ),
-                  ),
-                  const SizedBox(width: 10),
-                  SizedBox(
-                    height: 42,
-                    child: ElevatedButton(
-                      onPressed: _isSending ? null : () => _sendMessage(userId),
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: AppTheme.seedColor,
-                        foregroundColor: Colors.white,
-                        elevation: 0,
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(14),
+                    SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        'Feature is disabled for now. Will be activated soon.',
+                        style: TextStyle(
+                          color: Color(0xFF8A5200),
+                          fontSize: 14,
+                          fontWeight: FontWeight.w600,
+                          height: 1.4,
                         ),
                       ),
-                      child: _isSending
-                          ? const SizedBox(
-                              width: 18,
-                              height: 18,
-                              child: CircularProgressIndicator(
-                                strokeWidth: 2,
-                                color: Colors.white,
-                              ),
-                            )
-                          : const Text(
-                              'Send',
-                              style: TextStyle(fontWeight: FontWeight.w700),
-                            ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
+              )
+            else
+              Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(22),
+                  boxShadow: const [
+                    BoxShadow(
+                      color: AppTheme.cardShadowColor,
+                      blurRadius: 16,
+                      offset: Offset(0, 8),
+                    ),
+                  ],
+                ),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: TextField(
+                        controller: _messageController,
+                        minLines: 1,
+                        maxLines: 4,
+                        decoration: const InputDecoration(
+                          hintText: 'Type a message',
+                          border: InputBorder.none,
+                          isCollapsed: true,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    SizedBox(
+                      height: 42,
+                      child: ElevatedButton(
+                        onPressed: _isSending
+                            ? null
+                            : () => _sendMessage(userId),
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: AppTheme.seedColor,
+                          foregroundColor: Colors.white,
+                          elevation: 0,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                        ),
+                        child: _isSending
+                            ? const SizedBox(
+                                width: 18,
+                                height: 18,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                  color: Colors.white,
+                                ),
+                              )
+                            : const Text(
+                                'Send',
+                                style: TextStyle(fontWeight: FontWeight.w700),
+                              ),
+                      ),
+                    ),
+                  ],
+                ),
               ),
-            ),
           ],
         ),
       ),
