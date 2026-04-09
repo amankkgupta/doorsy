@@ -1408,22 +1408,47 @@ class _ChatTabState extends State<ChatTab> {
   Object? _error;
   bool _hasResetUnreadForActiveSession = false;
 
+  Future<String?> _fetchConversationId(String userId) async {
+    try {
+      final response = await Supabase.instance.client
+          .from('conversations')
+          .select('conversation_id')
+          .eq('user_id', userId)
+          .maybeSingle();
+
+      final conversationId = (response?['conversation_id'] ?? '')
+          .toString()
+          .trim();
+      return conversationId.isEmpty ? null : conversationId;
+    } catch (error) {
+      AppLogger.log('Conversation lookup failed: $error');
+      return null;
+    }
+  }
+
   Future<List<Map<String, dynamic>>> _fetchMessages(
     String userId, {
     required int from,
     required int to,
   }) async {
     try {
+      final conversationId = await _fetchConversationId(userId);
+      if (conversationId == null) {
+        return const <Map<String, dynamic>>[];
+      }
+
       final response = await Supabase.instance.client
           .from('chats')
-          .select('message_id, message, sender_id, receiver_id, created_at')
-          .or('sender_id.eq.$userId,receiver_id.eq.$userId')
+          .select(
+            'message_id, conversation_id, message, sender_id, created_at',
+          )
+          .eq('conversation_id', conversationId)
           .order('created_at', ascending: false)
           .range(from, to);
 
       return List<Map<String, dynamic>>.from(response).reversed.toList();
     } catch (error) {
-      debugPrint('$error');
+      AppLogger.log('Chat fetch failed: $error');
       rethrow;
     }
   }
@@ -1473,6 +1498,10 @@ class _ChatTabState extends State<ChatTab> {
         }
         _hasMoreMessages = items.length == _pageSize;
       });
+
+      if (reset && items.isNotEmpty) {
+        _scrollToBottom();
+      }
     } catch (error) {
       if (!mounted) {
         return;
@@ -1500,34 +1529,39 @@ class _ChatTabState extends State<ChatTab> {
     });
   }
 
+  Future<Map<String, dynamic>> _ensureConversationForSend(String userId) async {
+    final existingConversation = await Supabase.instance.client
+        .from('conversations')
+        .select('conversation_id, support_unread')
+        .eq('user_id', userId)
+        .maybeSingle();
+
+    if (existingConversation != null) {
+      return Map<String, dynamic>.from(existingConversation);
+    }
+
+    final createdConversation = await Supabase.instance.client
+        .from('conversations')
+        .insert({
+          'user_id': userId,
+          'user_unread': 0,
+          'support_unread': 0,
+          'modified_at': DateTime.now().toIso8601String(),
+        })
+        .select('conversation_id, support_unread')
+        .single();
+
+    return Map<String, dynamic>.from(createdConversation);
+  }
+
   Future<void> _updateConversationAfterSend(
+    String conversationId,
     String userId,
     String messageId,
+    int currentSupportUnread,
   ) async {
     try {
       final modifiedAt = DateTime.now().toIso8601String();
-      final existingConversation = await Supabase.instance.client
-          .from('conversations')
-          .select('support_unread')
-          .eq('user_id', userId)
-          .maybeSingle();
-
-      final currentSupportUnread =
-          int.tryParse(
-            (existingConversation?['support_unread'] ?? 0).toString(),
-          ) ??
-          0;
-
-      if (existingConversation == null) {
-        await Supabase.instance.client.from('conversations').insert({
-          'user_id': userId,
-          'message_id': messageId,
-          'user_unread': 0,
-          'support_unread': 1,
-          'modified_at': modifiedAt,
-        });
-        return;
-      }
 
       await Supabase.instance.client
           .from('conversations')
@@ -1536,6 +1570,7 @@ class _ChatTabState extends State<ChatTab> {
             'support_unread': currentSupportUnread + 1,
             'modified_at': modifiedAt,
           })
+          .eq('conversation_id', conversationId)
           .eq('user_id', userId);
     } catch (error) {
       AppLogger.log('Conversation update failed: $error');
@@ -1580,9 +1615,15 @@ class _ChatTabState extends State<ChatTab> {
     });
 
     try {
+      final conversation = await _ensureConversationForSend(userId);
+      final conversationId = (conversation['conversation_id'] ?? '').toString();
+      final currentSupportUnread =
+          int.tryParse((conversation['support_unread'] ?? 0).toString()) ?? 0;
+
       final insertedMessage = await Supabase.instance.client
           .from('chats')
           .insert({
+            'conversation_id': conversationId,
             'sender_id': userId,
             'message': message,
           })
@@ -1590,8 +1631,13 @@ class _ChatTabState extends State<ChatTab> {
           .single();
 
       final messageId = (insertedMessage['message_id'] ?? '').toString();
-      if (messageId.isNotEmpty) {
-        await _updateConversationAfterSend(userId, messageId);
+      if (messageId.isNotEmpty && conversationId.isNotEmpty) {
+        await _updateConversationAfterSend(
+          conversationId,
+          userId,
+          messageId,
+          currentSupportUnread,
+        );
       }
 
       if (!mounted) {
@@ -1602,9 +1648,9 @@ class _ChatTabState extends State<ChatTab> {
       setState(() {
         _messages.add({
           'message_id': 'local_${DateTime.now().millisecondsSinceEpoch}',
+          'conversation_id': conversationId,
           'message': message,
           'sender_id': userId,
-          'receiver_id': null,
           'created_at': DateTime.now().toIso8601String(),
         });
       });
@@ -1686,6 +1732,8 @@ class _ChatTabState extends State<ChatTab> {
 
     final isChatActive =
         homeViewModel.currentIndex == HomeViewModel.chatTabIndex;
+    final didJustOpenChat = isChatActive &&
+        _lastIndex != HomeViewModel.chatTabIndex;
     final shouldLoad =
         isChatActive &&
         !_hasLoadedInSession &&
@@ -1697,9 +1745,11 @@ class _ChatTabState extends State<ChatTab> {
     }
     if (isChatActive) {
       _markChatRead(homeViewModel, userId);
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        _scrollToBottom();
-      });
+      if (didJustOpenChat && !shouldLoad) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          _scrollToBottom();
+        });
+      }
     } else {
       _hasResetUnreadForActiveSession = false;
     }
@@ -1827,7 +1877,7 @@ class _ChatTabState extends State<ChatTab> {
                             _hasMoreMessages ? index - 1 : index;
                         final message = _messages[messageIndex];
                         final isReceived =
-                            (message['receiver_id'] ?? '').toString() == userId;
+                            (message['sender_id'] ?? '').toString() != userId;
                         return _ChatBubble(
                           message: (message['message'] ?? '').toString(),
                           isReceived: isReceived,
