@@ -1085,14 +1085,12 @@ class _SupportTabState extends State<SupportTab> {
     final client = Supabase.instance.client;
     final requirementId = requirement['requirement_id'];
     final orderId = (requirement['order_id'] ?? '').toString();
-    final userId = client.auth.currentUser?.id;
     final rows = selectedDocumentIds
         .where((documentId) => documentId != null)
         .map(
           (documentId) => {
             'order_id': orderId,
             'vault_document_id': documentId,
-            if (userId != null && userId.isNotEmpty) 'user_id': userId,
           },
         )
         .toList(growable: false);
