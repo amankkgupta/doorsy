@@ -18,16 +18,32 @@ class ProfileTab extends StatelessWidget {
           child: LayoutBuilder(
             builder: (context, constraints) {
               return SingleChildScrollView(
-                padding: const EdgeInsets.all(16),
+                padding: const EdgeInsets.fromLTRB(16, 18, 16, 16),
                 child: ConstrainedBox(
                   constraints: BoxConstraints(
                     minHeight: constraints.maxHeight - 32,
                   ),
-                  child: authViewModel.isInitializing
-                      ? const _ProfileLoadingState()
-                      : authViewModel.isLoggedIn
-                          ? _SignedInProfile(authViewModel: authViewModel)
-                          : _SignedOutProfile(authViewModel: authViewModel),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Padding(
+                        padding: EdgeInsets.only(bottom: 16),
+                        child: Text(
+                          'Profile',
+                          style: TextStyle(
+                            color: AppTheme.primaryTextColor,
+                            fontSize: 24,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                      authViewModel.isInitializing
+                          ? const _ProfileLoadingState()
+                          : authViewModel.isLoggedIn
+                              ? _SignedInProfile(authViewModel: authViewModel)
+                              : _SignedOutProfile(authViewModel: authViewModel),
+                    ],
+                  ),
                 ),
               );
             },
@@ -320,32 +336,17 @@ class _SignedInProfile extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 24),
-          Row(
-            children: [
-              Expanded(
-                child: _ProfileQuickActionCard(
-                  title: 'Secure Vault',
-                  icon: Icons.lock_outline_rounded,
-                  onTap: () => Navigator.pushNamed(
-                    context,
-                    AppRoutes.documents,
-                  ),
-                ),
+          Padding(
+            padding: const EdgeInsets.only(bottom: 12),
+            child: _ProfileMenuTile(
+              title: 'Secure Vault',
+              icon: Icons.lock_outline_rounded,
+              onTap: () => Navigator.pushNamed(
+                context,
+                AppRoutes.documents,
               ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: _ProfileQuickActionCard(
-                  title: 'Orders',
-                  icon: Icons.assignment_outlined,
-                  onTap: () => Navigator.pushNamed(
-                    context,
-                    AppRoutes.orderHistory,
-                  ),
-                ),
-              ),
-            ],
+            ),
           ),
-          const SizedBox(height: 16),
           ..._profileItems.map(
             (item) => Padding(
               padding: const EdgeInsets.only(bottom: 12),
@@ -495,58 +496,6 @@ class _ProfileMenuTile extends StatelessWidget {
                         ? const Color(0xFFD24B4B)
                         : AppTheme.secondaryTextColor,
                   ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _ProfileQuickActionCard extends StatelessWidget {
-  const _ProfileQuickActionCard({
-    required this.title,
-    required this.icon,
-    this.onTap,
-  });
-
-  final String title;
-  final IconData icon;
-  final VoidCallback? onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        borderRadius: BorderRadius.circular(22),
-        onTap: onTap,
-        child: Container(
-          constraints: const BoxConstraints(minHeight: 112),
-          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 18),
-          decoration: BoxDecoration(
-            color: const Color(0xFFF8FBFD),
-            borderRadius: BorderRadius.circular(22),
-            border: Border.all(color: const Color(0xFFDCEBF1)),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Icon(
-                icon,
-                color: AppTheme.seedColor,
-                size: 28,
-              ),
-              const SizedBox(height: 18),
-              Text(
-                title,
-                style: const TextStyle(
-                  color: AppTheme.primaryTextColor,
-                  fontSize: 15,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
             ],
           ),
         ),

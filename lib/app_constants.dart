@@ -14,4 +14,6 @@ class AppConstants {
   static const String policyUrl = "https://devhopperspolicy.blogspot.com/2026/04/privacy-policy-for-doorsy.html";
   static const String termsUrl = "https://devhopperspolicy.blogspot.com/2026/04/terms-conditions-for-doorsy.html";
   static const String refundPolicyUrl = "https://devhopperspolicy.blogspot.com/2026/04/refunds-cancellations-policy-effective.html?m=1";
+  static const String playStoreUrl =
+      "https://play.google.com/store/apps/details?id=com.devhoppers.doorsy";
 }

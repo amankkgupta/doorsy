@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import 'package:doorsy/app_routes.dart';
 import 'package:doorsy/app_logger.dart';
@@ -11,9 +12,11 @@ import 'package:doorsy/auth/viewmodels/auth_view_model.dart';
 import 'package:doorsy/payments/payment_gateway_config.dart';
 import 'package:doorsy/profile/views/documents_screen.dart';
 import 'package:doorsy/profile/views/profile_tab.dart';
+import 'package:doorsy/update/app_update_info.dart';
+import 'package:doorsy/update/app_update_service.dart';
 
+import '../models/news_item.dart';
 import '../models/service_item.dart';
-import 'latest_news_screen.dart';
 import '../viewmodels/home_view_model.dart';
 
 class HomeScreen extends StatefulWidget {
@@ -25,6 +28,98 @@ class HomeScreen extends StatefulWidget {
 
 class _HomeScreenState extends State<HomeScreen> {
   String? _lastUnreadUserId;
+  bool _hasCheckedForUpdate = false;
+  bool _isShowingUpdateDialog = false;
+
+  Future<void> _checkForUpdateOnHomeLoad() async {
+    try {
+      if (!mounted || _hasCheckedForUpdate || _isShowingUpdateDialog) {
+        return;
+      }
+
+      _hasCheckedForUpdate = true;
+      final updateInfo = await AppUpdateService.checkForUpdate();
+      if (!mounted ||
+          updateInfo == null ||
+          !updateInfo.isUpdateAvailable ||
+          _isShowingUpdateDialog) {
+        return;
+      }
+
+      _isShowingUpdateDialog = true;
+      await _showUpdateDialog(updateInfo);
+    } catch (error) {
+      AppLogger.log('Home update check failed: $error');
+    } finally {
+      _isShowingUpdateDialog = false;
+    }
+  }
+
+  Future<void> _showUpdateDialog(AppUpdateInfo updateInfo) async {
+    try {
+      if (!mounted) {
+        return;
+      }
+
+      await showDialog<void>(
+        context: context,
+        barrierDismissible: !updateInfo.isForceUpdate,
+        builder: (dialogContext) {
+          return PopScope(
+            canPop: !updateInfo.isForceUpdate,
+            child: AlertDialog(
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(28),
+              ),
+              title: const Text(
+                'Update available',
+                style: TextStyle(
+                  color: AppTheme.primaryTextColor,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              content: Text(
+                'A newer version of Doorsy is available (${updateInfo.latestVersion}). Please update to continue with the best experience.',
+                style: const TextStyle(
+                  color: AppTheme.secondaryTextColor,
+                  height: 1.5,
+                ),
+              ),
+              actionsPadding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
+              actions: [
+                if (!updateInfo.isForceUpdate)
+                  TextButton(
+                    onPressed: () => Navigator.of(dialogContext).pop(),
+                    child: const Text('Later'),
+                  ),
+                ElevatedButton(
+                  onPressed: () async {
+                    final uri = Uri.tryParse(updateInfo.storeUrl);
+                    if (uri != null) {
+                      await launchUrl(
+                        uri,
+                        mode: LaunchMode.externalApplication,
+                      );
+                    }
+                    if (!updateInfo.isForceUpdate && dialogContext.mounted) {
+                      Navigator.of(dialogContext).pop();
+                    }
+                  },
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: AppTheme.seedColor,
+                    foregroundColor: Colors.white,
+                  ),
+                  child: const Text('Update now'),
+                ),
+              ],
+            ),
+          );
+        },
+      );
+    } catch (error) {
+      AppLogger.log('Home update dialog show failed: $error');
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -37,6 +132,10 @@ class _HomeScreenState extends State<HomeScreen> {
             return;
           }
 
+          if (viewModel.currentIndex == HomeViewModel.homeTabIndex) {
+            _checkForUpdateOnHomeLoad();
+          }
+
           if (_lastUnreadUserId != userId) {
             _lastUnreadUserId = userId;
             viewModel.syncChatUnreadCount(userId);
@@ -47,7 +146,7 @@ class _HomeScreenState extends State<HomeScreen> {
           HomeTab(viewModel: viewModel),
           const SupportTab(),
           const ChatTab(),
-          const LatestNewsScreen(isTab: true),
+          const OrdersTab(),
           const ProfileTab(),
         ];
 
@@ -84,9 +183,9 @@ class _HomeScreenState extends State<HomeScreen> {
                 label: 'Chats',
               ),
               NavigationDestination(
-                icon: Icon(Icons.newspaper_outlined),
-                selectedIcon: Icon(Icons.newspaper_rounded),
-                label: 'News',
+                icon: Icon(Icons.assignment_outlined),
+                selectedIcon: Icon(Icons.assignment_rounded),
+                label: 'Orders',
               ),
               NavigationDestination(
                 icon: Icon(Icons.person_outline_rounded),
@@ -143,6 +242,8 @@ class _HomeTabState extends State<HomeTab> {
         _hasRequestedBanners = true;
         widget.viewModel.syncBanners();
       }
+
+      widget.viewModel.syncLatestNewsPreview();
     });
   }
 
@@ -152,6 +253,8 @@ class _HomeTabState extends State<HomeTab> {
     final userId = authViewModel.user?.id;
     final avatarUrl = authViewModel.user?.userMetadata?['avatar_url']?.toString();
     final viewModel = widget.viewModel;
+    const sectionSpacing = 10.0;
+    const sectionTitleSpacing = 10.0;
 
     return SafeArea(
       child: ListView(
@@ -241,7 +344,7 @@ class _HomeTabState extends State<HomeTab> {
               key: ValueKey(viewModel.bannerUrls.join('|')),
               bannerUrls: viewModel.bannerUrls,
             ),
-            const SizedBox(height: 18),
+            const SizedBox(height: sectionSpacing),
           ],
           if (viewModel.isLoadingProducts)
             const Padding(
@@ -279,11 +382,65 @@ class _HomeTabState extends State<HomeTab> {
                   fontWeight: FontWeight.w700,
                 ),
               ),
-              const SizedBox(height: 10),
+              const SizedBox(height: sectionTitleSpacing),
               ...viewModel.personalizedServices.map(
                 (service) => ServiceTile(service: service),
               ),
-              const SizedBox(height: 8),
+              const SizedBox(height: sectionSpacing),
+            ],
+            const _HomeSectionHeader(
+              title: 'Latest News',
+              actionLabel: 'View all',
+              routeName: AppRoutes.latestNews,
+            ),
+            const SizedBox(height: sectionTitleSpacing),
+            if (viewModel.isLoadingNews && viewModel.latestNews.isEmpty)
+              const Padding(
+                padding: EdgeInsets.symmetric(vertical: sectionSpacing / 2),
+                child: Center(child: CircularProgressIndicator()),
+              )
+            else if (viewModel.newsError != null && viewModel.latestNews.isEmpty)
+              Padding(
+                padding: const EdgeInsets.only(bottom: sectionSpacing),
+                child: Text(
+                  viewModel.newsError!,
+                  style: const TextStyle(
+                    color: AppTheme.secondaryTextColor,
+                    fontSize: 14,
+                  ),
+                ),
+              )
+            else if (viewModel.latestNews.isEmpty)
+              const Padding(
+                padding: EdgeInsets.only(bottom: sectionSpacing),
+                child: Text(
+                  'No news available right now.',
+                  style: TextStyle(
+                    color: AppTheme.secondaryTextColor,
+                    fontSize: 14,
+                  ),
+                ),
+              )
+            else ...[
+              ...viewModel.latestNews.map(
+                (item) => _HomeNewsTile(
+                  item: item,
+                  onTap: () async {
+                    if (item.launchUrl.isEmpty) {
+                      return;
+                    }
+                    final uri = Uri.tryParse(item.launchUrl);
+                    if (uri == null) {
+                      return;
+                    }
+                    await launchUrl(
+                      uri,
+                      mode: LaunchMode.externalApplication,
+                    );
+                  },
+                ),
+              ),
+              const SizedBox(height: sectionSpacing),
             ],
             const Text(
               'Explore Services',
@@ -293,7 +450,7 @@ class _HomeTabState extends State<HomeTab> {
                 fontWeight: FontWeight.w700,
               ),
             ),
-            const SizedBox(height: 10),
+            const SizedBox(height: sectionTitleSpacing),
             ...viewModel.services.map((service) => ServiceTile(service: service)),
           ],
         ],
@@ -546,6 +703,198 @@ class ServiceTile extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+class _HomeSectionHeader extends StatelessWidget {
+  const _HomeSectionHeader({
+    required this.title,
+    required this.actionLabel,
+    required this.routeName,
+  });
+
+  final String title;
+  final String actionLabel;
+  final String routeName;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: [
+        Expanded(
+          child: Text(
+            title,
+            style: const TextStyle(
+              color: AppTheme.primaryTextColor,
+              fontSize: 20,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        ),
+        TextButton(
+          onPressed: () => Navigator.pushNamed(context, routeName),
+          style: TextButton.styleFrom(
+            foregroundColor: AppTheme.seedColor,
+            padding: EdgeInsets.zero,
+            minimumSize: const Size(0, 0),
+            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+          ),
+          child: Text(
+            actionLabel,
+            style: const TextStyle(
+              fontSize: 14,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _HomeNewsTile extends StatelessWidget {
+  const _HomeNewsTile({
+    required this.item,
+    required this.onTap,
+  });
+
+  final NewsItem item;
+  final VoidCallback onTap;
+
+  String _formatDate(String value) {
+    if (value.trim().isEmpty) {
+      return '';
+    }
+
+    final dateTime = DateTime.tryParse(value);
+    if (dateTime == null) {
+      return value;
+    }
+
+    final local = dateTime.toLocal();
+    const months = [
+      'Jan',
+      'Feb',
+      'Mar',
+      'Apr',
+      'May',
+      'Jun',
+      'Jul',
+      'Aug',
+      'Sep',
+      'Oct',
+      'Nov',
+      'Dec',
+    ];
+
+    return '${local.day} ${months[local.month - 1]} ${local.year}';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final formattedDate = _formatDate(item.createdAt);
+
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(16),
+        child: Container(
+          margin: const EdgeInsets.only(bottom: 8),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(16),
+            boxShadow: const [
+              BoxShadow(
+                color: AppTheme.cardShadowColor,
+                blurRadius: 12,
+                offset: Offset(0, 6),
+              ),
+            ],
+          ),
+          child: Padding(
+            padding: const EdgeInsets.all(8),
+            child: Row(
+              children: [
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(10),
+                  child: _HomeNewsImage(imageUrl: item.imageUrl),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        item.title,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          color: AppTheme.primaryTextColor,
+                          fontSize: 14,
+                          fontWeight: FontWeight.w700,
+                          height: 1.3,
+                        ),
+                      ),
+                      if (formattedDate.isNotEmpty) ...[
+                        const SizedBox(height: 3),
+                        Text(
+                          formattedDate,
+                          style: const TextStyle(
+                            color: AppTheme.secondaryTextColor,
+                            fontSize: 12,
+                            height: 1.4,
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _HomeNewsImage extends StatelessWidget {
+  const _HomeNewsImage({required this.imageUrl});
+
+  final String imageUrl;
+
+  @override
+  Widget build(BuildContext context) {
+    if (imageUrl.isEmpty) {
+      return const SizedBox(
+        width: 56,
+        height: 56,
+        child: Icon(
+          Icons.campaign_rounded,
+          color: AppTheme.seedColor,
+          size: 24,
+        ),
+      );
+    }
+
+    return Image.network(
+      imageUrl,
+      width: 56,
+      height: 56,
+      fit: BoxFit.cover,
+      errorBuilder: (context, error, stackTrace) {
+        return const SizedBox(
+          width: 56,
+          height: 56,
+          child: Icon(
+            Icons.campaign_rounded,
+            color: AppTheme.seedColor,
+            size: 24,
+          ),
+        );
+      },
     );
   }
 }

@@ -2,16 +2,17 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'package:doorsy/app_logger.dart';
 
-enum PaymentGatewayType { cashfree, razorpay }
+enum PaymentGatewayType { none, cashfree, razorpay }
 
 class PaymentGatewayConfig {
   PaymentGatewayConfig._();
 
-  static PaymentGatewayType _gateway = PaymentGatewayType.cashfree;
+  static PaymentGatewayType _gateway = PaymentGatewayType.none;
   static bool _isChatSendingDisabled = false;
 
   static PaymentGatewayType get gateway => _gateway;
   static bool get isChatSendingDisabled => _isChatSendingDisabled;
+  static bool get hasConfiguredGateway => _gateway != PaymentGatewayType.none;
 
   static bool get isCashfree => _gateway == PaymentGatewayType.cashfree;
 
@@ -40,8 +41,10 @@ class PaymentGatewayConfig {
 
       if (gatewayValue == 'razorpay') {
         _gateway = PaymentGatewayType.razorpay;
-      } else {
+      } else if (gatewayValue == 'cashfree') {
         _gateway = PaymentGatewayType.cashfree;
+      } else {
+        _gateway = PaymentGatewayType.none;
       }
 
       final chatFlagRaw = flags['is_chat_enable'];
@@ -52,7 +55,7 @@ class PaymentGatewayConfig {
       _isChatSendingDisabled = !chatFlag;
     } catch (error) {
       AppLogger.log('Payment gateway flag load failed: $error');
-      _gateway = PaymentGatewayType.cashfree;
+      _gateway = PaymentGatewayType.none;
       _isChatSendingDisabled = false;
     }
   }

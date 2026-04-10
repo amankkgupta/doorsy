@@ -12,9 +12,8 @@ class HomeViewModel extends ChangeNotifier {
   static const int homeTabIndex = 0;
   static const int supportTabIndex = 1;
   static const int chatTabIndex = 2;
-  static const int newsTabIndex = 3;
+  static const int ordersTabIndex = 3;
   static const int profileTabIndex = 4;
-  static const int ordersTabIndex = 99;
 
   static const List<List<Color>> _serviceGradients = [
     [Color(0xFF0B6E8A), Color(0xFF35A7C8)],
@@ -192,7 +191,7 @@ class HomeViewModel extends ChangeNotifier {
           .from('updates')
           .select('title, created_at, launch_url, image_url')
           .order('created_at', ascending: false)
-          .range(0, 2);
+          .range(0, 1);
 
       final items = List<Map<String, dynamic>>.from(response);
       _latestNews =

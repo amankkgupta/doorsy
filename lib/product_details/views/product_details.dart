@@ -196,6 +196,10 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
     return amount <= 0;
   }
 
+  bool _shouldUseDirectOrderFlow(dynamic value) {
+    return _isFreeProduct(value) || !PaymentGatewayConfig.hasConfiguredGateway;
+  }
+
   num _parsedFee(dynamic value) {
     return num.tryParse(value?.toString().trim() ?? '') ?? 0;
   }
@@ -676,7 +680,7 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
                 : () => _showApplyDialog(
                       context,
                       service,
-                      isFreeProduct: _isFreeProduct(_productAmount),
+                      isFreeProduct: _shouldUseDirectOrderFlow(_productAmount),
                       requiredDocuments: _requiredDocuments,
                     ),
             style: ElevatedButton.styleFrom(
@@ -1832,9 +1836,9 @@ class _ApplicantDetailsScreenState extends State<_ApplicantDetailsScreen> {
                                   ),
                                 )
                               : Text(
-                                  widget.isFreeProduct
-                                      ? 'Apply for free'
-                                      : 'Pay for the service',
+                                      widget.isFreeProduct
+                                          ? 'Apply for free'
+                                          : 'Pay for the service',
                                   style: const TextStyle(
                                     fontSize: 15,
                                     fontWeight: FontWeight.w700,
