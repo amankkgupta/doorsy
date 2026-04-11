@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import 'package:doorsy/app_logger.dart';
+
+import '../models/banner_item.dart';
 import '../models/news_item.dart';
 import '../models/service_item.dart';
 
@@ -35,7 +38,7 @@ class HomeViewModel extends ChangeNotifier {
   List<ServiceItem> _services = const [];
   List<ServiceItem> _personalizedServices = const [];
   List<NewsItem> _latestNews = const [];
-  List<String> _bannerUrls = const [];
+  List<BannerItem> _banners = const [];
   int _chatUnreadCount = 0;
   String? _loadedProductsForUserId;
   String? _pendingProductsForUserId;
@@ -54,7 +57,7 @@ class HomeViewModel extends ChangeNotifier {
   List<ServiceItem> get personalizedServices =>
       List.unmodifiable(_personalizedServices);
   List<NewsItem> get latestNews => List.unmodifiable(_latestNews);
-  List<String> get bannerUrls => List.unmodifiable(_bannerUrls);
+  List<BannerItem> get banners => List.unmodifiable(_banners);
   int get chatUnreadCount => _chatUnreadCount;
 
   Future<void> loadProducts([String? userId]) async {
@@ -157,14 +160,15 @@ class HomeViewModel extends ChangeNotifier {
     try {
       final response = await Supabase.instance.client
           .from('banners')
-          .select('banner_url');
+          .select('banner_url, launch_url');
 
       final items = List<Map<String, dynamic>>.from(response);
-      _bannerUrls = items
-          .map((item) => (item['banner_url'] ?? '').toString())
-          .where((url) => url.isNotEmpty)
+      _banners = items
+          .map(BannerItem.fromMap)
+          .where((item) => item.imageUrl.isNotEmpty)
           .toList(growable: false);
-    } catch (_) {
+    } catch (error) {
+      AppLogger.log('Banner fetch failed: $error');
       _bannersError = 'Unable to load banners right now.';
     } finally {
       _isLoadingBanners = false;

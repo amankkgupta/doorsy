@@ -15,6 +15,7 @@ import 'package:doorsy/profile/views/profile_tab.dart';
 import 'package:doorsy/update/app_update_info.dart';
 import 'package:doorsy/update/app_update_service.dart';
 
+import '../models/banner_item.dart';
 import '../models/news_item.dart';
 import '../models/service_item.dart';
 import '../viewmodels/home_view_model.dart';
@@ -339,10 +340,14 @@ class _HomeTabState extends State<HomeTab> {
             ],
           ),
           const SizedBox(height: 16),
-          if(viewModel.bannerUrls.isNotEmpty) ...[
+          if(viewModel.banners.isNotEmpty) ...[
             _HomeBannerCarousel(
-              key: ValueKey(viewModel.bannerUrls.join('|')),
-              bannerUrls: viewModel.bannerUrls,
+              key: ValueKey(
+                viewModel.banners
+                    .map((item) => '${item.imageUrl}|${item.launchUrl}')
+                    .join('||'),
+              ),
+              banners: viewModel.banners,
             ),
             const SizedBox(height: sectionSpacing),
           ],
@@ -462,10 +467,10 @@ class _HomeTabState extends State<HomeTab> {
 class _HomeBannerCarousel extends StatefulWidget {
   const _HomeBannerCarousel({
     super.key,
-    required this.bannerUrls,
+    required this.banners,
   });
 
-  final List<String> bannerUrls;
+  final List<BannerItem> banners;
 
   @override
   State<_HomeBannerCarousel> createState() => _HomeBannerCarouselState();
@@ -486,7 +491,7 @@ class _HomeBannerCarouselState extends State<_HomeBannerCarousel> {
   @override
   void didUpdateWidget(covariant _HomeBannerCarousel oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.bannerUrls.length != widget.bannerUrls.length) {
+    if (oldWidget.banners.length != widget.banners.length) {
       _currentIndex = 0;
       if (_pageController.hasClients) {
         _pageController.jumpToPage(0);
@@ -497,7 +502,7 @@ class _HomeBannerCarouselState extends State<_HomeBannerCarousel> {
 
   void _startAutoScroll() {
     _autoScrollTimer?.cancel();
-    if (widget.bannerUrls.length <= 1) {
+    if (widget.banners.length <= 1) {
       return;
     }
 
@@ -506,7 +511,7 @@ class _HomeBannerCarouselState extends State<_HomeBannerCarousel> {
         return;
       }
 
-      final nextIndex = (_currentIndex + 1) % widget.bannerUrls.length;
+      final nextIndex = (_currentIndex + 1) % widget.banners.length;
       _pageController.animateToPage(
         nextIndex,
         duration: const Duration(milliseconds: 350),
@@ -535,7 +540,7 @@ class _HomeBannerCarouselState extends State<_HomeBannerCarousel> {
                 borderRadius: BorderRadius.circular(20),
                 child: PageView.builder(
                   controller: _pageController,
-                  itemCount: widget.bannerUrls.length,
+                  itemCount: widget.banners.length,
                   onPageChanged: (index) {
                     if (!mounted) {
                       return;
@@ -545,23 +550,41 @@ class _HomeBannerCarouselState extends State<_HomeBannerCarousel> {
                     });
                   },
                   itemBuilder: (context, index) {
-                    final bannerUrl = widget.bannerUrls[index];
-                    return Container(
-                      color: Colors.white,
-                      child: Image.network(
-                        bannerUrl,
-                        fit: BoxFit.cover,
-                        errorBuilder: (context, error, stackTrace) {
-                          return Container(
-                            color: const Color(0xFFEAF5F9),
-                            alignment: Alignment.center,
-                            child: const Icon(
-                              Icons.image_outlined,
-                              color: AppTheme.seedColor,
-                              size: 42,
-                            ),
-                          );
-                        },
+                    final banner = widget.banners[index];
+                    return InkWell(
+                      onTap: () async {
+                        final launchUrlText = banner.launchUrl.trim();
+                        if (launchUrlText.isEmpty) {
+                          return;
+                        }
+
+                        final uri = Uri.tryParse(launchUrlText);
+                        if (uri == null) {
+                          return;
+                        }
+
+                        await launchUrl(
+                          uri,
+                          mode: LaunchMode.externalApplication,
+                        );
+                      },
+                      child: Container(
+                        color: Colors.white,
+                        child: Image.network(
+                          banner.imageUrl,
+                          fit: BoxFit.cover,
+                          errorBuilder: (context, error, stackTrace) {
+                            return Container(
+                              color: const Color(0xFFEAF5F9),
+                              alignment: Alignment.center,
+                              child: const Icon(
+                                Icons.image_outlined,
+                                color: AppTheme.seedColor,
+                                size: 42,
+                              ),
+                            );
+                          },
+                        ),
                       ),
                     );
                   },
@@ -570,11 +593,11 @@ class _HomeBannerCarouselState extends State<_HomeBannerCarousel> {
             );
           },
         ),
-        if (widget.bannerUrls.length > 1) ...[
+        if (widget.banners.length > 1) ...[
           const SizedBox(height: 10),
           Row(
             mainAxisAlignment: MainAxisAlignment.center,
-            children: List<Widget>.generate(widget.bannerUrls.length, (index) {
+            children: List<Widget>.generate(widget.banners.length, (index) {
               final isActive = index == _currentIndex;
               return AnimatedContainer(
                 duration: const Duration(milliseconds: 220),
