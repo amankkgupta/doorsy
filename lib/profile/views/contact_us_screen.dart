@@ -96,12 +96,12 @@ class ContactUsScreen extends StatelessWidget {
                   icon: Icons.mail_outline_rounded,
                   onTap: () => _openEmail(context),
                 ),
-                const SizedBox(height: 12),
-                _ContactActionTile(
-                  title: 'Connect on WhatsApp',
-                  icon: Icons.support_agent_rounded,
-                  onTap: () => _openWhatsApp(context),
-                ),
+                // const SizedBox(height: 12),
+                // _ContactActionTile(
+                //   title: 'Connect on WhatsApp',
+                //   icon: Icons.support_agent_rounded,
+                //   onTap: () => _openWhatsApp(context),
+                // ),
               ],
             ),
           ),

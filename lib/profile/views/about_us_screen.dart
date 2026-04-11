@@ -81,12 +81,12 @@ class AboutUsScreen extends StatelessWidget {
                 ),
                 const SizedBox(height: 14),
                 const _InfoRow(label: 'Email', value: AppConstants.supportEmail),
-                const SizedBox(height: 10),
-                _ContactActionTile(
-                  title: 'Connect on WhatsApp',
-                  icon: Icons.support_agent_rounded,
-                  onTap: () => _openWhatsApp(context),
-                ),
+                // const SizedBox(height: 10),
+                // _ContactActionTile(
+                //   title: 'Connect on WhatsApp',
+                //   icon: Icons.support_agent_rounded,
+                //   onTap: () => _openWhatsApp(context),
+                // ),
                 const SizedBox(height: 10),
                 const _InfoRow(
                   label: 'Support Hours',
