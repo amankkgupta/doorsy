@@ -6,6 +6,7 @@ import 'package:provider/provider.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import 'package:doorsy/app_logger.dart';
 import 'package:doorsy/app_constants.dart';
 import 'package:doorsy/app_theme.dart';
 import 'package:doorsy/home/models/service_item.dart';
@@ -34,6 +35,7 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
   Future<Map<String, dynamic>>? _productFuture;
   String? _productId;
   dynamic _productAmount;
+  bool _isPayLater = false;
   List<String> _requiredDocuments = const [];
   _PendingOrderPayload? _pendingPaidOrder;
   bool _isLaunchingCheckout = false;
@@ -68,22 +70,31 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
 
     _productId = service.productId;
     _productAmount = null;
+    _isPayLater = false;
     _requiredDocuments = const [];
     _productFuture = _fetchProductDetails(service.productId);
   }
 
   Future<Map<String, dynamic>> _fetchProductDetails(String productId) async {
-    final response = await Supabase.instance.client
-        .from('products')
-        .select('product_id, product_name, product_name_hindi, product_description, amount, documents, criteria')
-        .eq('is_available', true)
-        .eq('product_id', productId)
-        .single();
+    try {
+      final response = await Supabase.instance.client
+          .from('products')
+          .select(
+            'product_id, product_name, product_name_hindi, product_description, amount, documents, criteria, pay_later',
+          )
+          .eq('is_available', true)
+          .eq('product_id', productId)
+          .single();
 
-    final product = Map<String, dynamic>.from(response);
-    _productAmount = product['amount'];
-    _requiredDocuments = _parseDocuments(product['documents']);
-    return product;
+      final product = Map<String, dynamic>.from(response);
+      _productAmount = product['amount'];
+      _isPayLater = product['pay_later'] == true;
+      _requiredDocuments = _parseDocuments(product['documents']);
+      return product;
+    } catch (error) {
+      AppLogger.log('Product details fetch failed: $error');
+      rethrow;
+    }
   }
 
   Future<String> _createAppOrder({
@@ -181,6 +192,10 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
       return text;
     }
 
+    if (number <= 0) {
+      return 'Free';
+    }
+
     if (number == number.roundToDouble()) {
       return 'Rs. ${number.toInt()}';
     }
@@ -197,7 +212,9 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
   }
 
   bool _shouldUseDirectOrderFlow(dynamic value) {
-    return _isFreeProduct(value) || !PaymentGatewayConfig.hasConfiguredGateway;
+    return _isFreeProduct(value) ||
+        _isPayLater ||
+        !PaymentGatewayConfig.hasConfiguredGateway;
   }
 
   num _parsedFee(dynamic value) {
@@ -300,7 +317,7 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
                       Navigator.of(dialogContext).pop();
                       if (isSuccess) {
                         context.read<HomeViewModel>().updateCurrentIndex(
-                              HomeViewModel.homeTabIndex,
+                              HomeViewModel.ordersTabIndex,
                             );
                         Navigator.of(
                           context,
@@ -316,7 +333,7 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
                       ),
                     ),
                     child: Text(
-                      isSuccess ? 'Go to Home' : 'Close',
+                      isSuccess ? 'Go to Orders' : 'Close',
                       style: const TextStyle(
                         fontSize: 15,
                         fontWeight: FontWeight.w700,
@@ -377,7 +394,7 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
         context.read<HomeViewModel>().requestOrdersRefresh();
         _pendingPaidOrder = null;
         await _showPaymentStatusDialog(
-          title: 'Payment Successful',
+          title: 'Application Successful',
           message: 'Your order has been created successfully.',
           isSuccess: true,
         );
@@ -461,7 +478,7 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
       context.read<HomeViewModel>().requestOrdersRefresh();
       _pendingPaidOrder = null;
       await _showPaymentStatusDialog(
-        title: 'Payment Successful',
+        title: 'Application Successful',
         message: 'Your order has been created successfully.',
         isSuccess: true,
       );
@@ -732,15 +749,19 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
               final documents = _parseDocuments(product['documents']);
               final criteria = _parseDocuments(product['criteria']);
               final amount = _formatAmount(product['amount']);
+              final isFree = amount == 'Free';
+              const sectionSpacing = 18.0;
+              const headingSpacing = 8.0;
+              const cardPadding = 16.0;
 
               return SingleChildScrollView(
-                padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
+                padding: const EdgeInsets.fromLTRB(18, 10, 18, 20),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                 Container(
                   width: double.infinity,
-                  padding: const EdgeInsets.all(20),
+                  padding: const EdgeInsets.all(18),
                   decoration: BoxDecoration(
                     borderRadius: BorderRadius.circular(24),
                     gradient: LinearGradient(
@@ -771,7 +792,7 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
                     ],
                   ),
                 ),
-                const SizedBox(height: 20),
+                const SizedBox(height: sectionSpacing),
                 const Text(
                   'Description',
                   style: TextStyle(
@@ -780,7 +801,7 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
                     fontWeight: FontWeight.w700,
                   ),
                 ),
-                const SizedBox(height: 10),
+                const SizedBox(height: headingSpacing),
                 Text(
                   description.isEmpty
                       ? 'No product description available.'
@@ -791,30 +812,40 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
                     height: 1.6,
                   ),
                 ),
-                const SizedBox(height: 24),
-                RichText(
-                  text: TextSpan(
-                    style: const TextStyle(
-                      color: AppTheme.primaryTextColor,
-                      fontSize: 18,
+                const SizedBox(height: sectionSpacing),
+                if (isFree)
+                  const Text(
+                    'Free',
+                    style: TextStyle(
+                      color: Color(0xFF239D55),
+                      fontSize: 24,
+                      fontWeight: FontWeight.w800,
                     ),
-                    children: [
-                      const TextSpan(
-                        text: 'Fee: ',
-                        style: TextStyle(
-                          fontWeight: FontWeight.w700,
-                        ),
+                  )
+                else
+                  RichText(
+                    text: TextSpan(
+                      style: const TextStyle(
+                        color: AppTheme.primaryTextColor,
+                        fontSize: 18,
                       ),
-                      TextSpan(
-                        text: amount,
-                        style: const TextStyle(
-                          fontWeight: FontWeight.w600,
+                      children: [
+                        const TextSpan(
+                          text: 'Fee: ',
+                          style: TextStyle(
+                            fontWeight: FontWeight.w700,
+                          ),
                         ),
-                      ),
-                    ],
+                        TextSpan(
+                          text: amount,
+                          style: const TextStyle(
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
-                ),
-                const SizedBox(height: 24),
+                const SizedBox(height: sectionSpacing),
                 const Text(
                   'Documents',
                   style: TextStyle(
@@ -823,10 +854,10 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
                     fontWeight: FontWeight.w700,
                   ),
                 ),
-                const SizedBox(height: 12),
+                const SizedBox(height: headingSpacing),
                 Container(
                   width: double.infinity,
-                  padding: const EdgeInsets.all(18),
+                  padding: const EdgeInsets.all(cardPadding),
                   decoration: BoxDecoration(
                     color: Colors.white,
                     borderRadius: BorderRadius.circular(24),
@@ -856,19 +887,19 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
                           ),
                         ),
                 ),
-                const SizedBox(height: 24),
+                const SizedBox(height: sectionSpacing),
                 const Text(
-                  'Requirements',
+                  'Other details',
                   style: TextStyle(
                     color: AppTheme.primaryTextColor,
                     fontSize: 20,
                     fontWeight: FontWeight.w700,
                   ),
                 ),
-                const SizedBox(height: 12),
+                const SizedBox(height: headingSpacing),
                 Container(
                   width: double.infinity,
-                  padding: const EdgeInsets.all(18),
+                  padding: const EdgeInsets.all(cardPadding),
                   decoration: BoxDecoration(
                     color: Colors.white,
                     borderRadius: BorderRadius.circular(24),
@@ -893,12 +924,13 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
                             criteria.length,
                             (index) => _DocumentTile(
                               title: criteria[index],
+                              icon: Icons.info_outline_rounded,
                               isLast: index == criteria.length - 1,
                             ),
                           ),
                         ),
                 ),
-                const SizedBox(height: 24),
+                const SizedBox(height: sectionSpacing),
                 const Text(
                   'Process Steps',
                   style: TextStyle(
@@ -907,10 +939,10 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
                     fontWeight: FontWeight.w700,
                   ),
                 ),
-                const SizedBox(height: 14),
+                const SizedBox(height: 10),
                 Container(
                   width: double.infinity,
-                  padding: const EdgeInsets.all(18),
+                  padding: const EdgeInsets.all(cardPadding),
                   decoration: BoxDecoration(
                     color: Colors.white,
                     borderRadius: BorderRadius.circular(24),
@@ -1040,17 +1072,19 @@ class _PendingOrderPayload {
 class _DocumentTile extends StatelessWidget {
   const _DocumentTile({
     required this.title,
+    this.icon = Icons.description_outlined,
     this.isLast = false,
   });
 
   final String title;
+  final IconData icon;
   final bool isLast;
 
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: EdgeInsets.only(bottom: isLast ? 0 : 14),
-      margin: EdgeInsets.only(bottom: isLast ? 0 : 14),
+      padding: EdgeInsets.only(bottom: isLast ? 0 : 10),
+      margin: EdgeInsets.only(bottom: isLast ? 0 : 10),
       decoration: BoxDecoration(
         border: isLast
             ? null
@@ -1062,8 +1096,8 @@ class _DocumentTile extends StatelessWidget {
       ),
       child: Row(
         children: [
-          const Icon(
-            Icons.description_outlined,
+          Icon(
+            icon,
             color: AppTheme.seedColor,
             size: 22,
           ),
@@ -1311,9 +1345,9 @@ class _ApplicantDetailsScreenState extends State<_ApplicantDetailsScreen> {
     }
   }
 
-  void _goToHome() {
+  void _goToOrders() {
     context.read<HomeViewModel>().updateCurrentIndex(
-          HomeViewModel.homeTabIndex,
+          HomeViewModel.ordersTabIndex,
         );
     Navigator.of(
       context,
@@ -1415,7 +1449,7 @@ class _ApplicantDetailsScreenState extends State<_ApplicantDetailsScreen> {
                       ),
                       const SizedBox(height: 18),
                       const Text(
-                        'Payment Successful',
+                        'Application Successful',
                         style: TextStyle(
                           color: AppTheme.primaryTextColor,
                           fontSize: 22,
@@ -1437,7 +1471,7 @@ class _ApplicantDetailsScreenState extends State<_ApplicantDetailsScreen> {
                         width: double.infinity,
                         height: 48,
                         child: ElevatedButton(
-                          onPressed: _goToHome,
+                          onPressed: _goToOrders,
                           style: ElevatedButton.styleFrom(
                             backgroundColor: AppTheme.seedColor,
                             foregroundColor: Colors.white,
@@ -1446,7 +1480,7 @@ class _ApplicantDetailsScreenState extends State<_ApplicantDetailsScreen> {
                             ),
                           ),
                           child: const Text(
-                            'Go to Home',
+                            'Go to Orders',
                             style: TextStyle(
                               fontSize: 15,
                               fontWeight: FontWeight.w700,
@@ -1836,9 +1870,7 @@ class _ApplicantDetailsScreenState extends State<_ApplicantDetailsScreen> {
                                   ),
                                 )
                               : Text(
-                                      widget.isFreeProduct
-                                          ? 'Apply for free'
-                                          : 'Pay for the service',
+                                      "Apply",
                                   style: const TextStyle(
                                     fontSize: 15,
                                     fontWeight: FontWeight.w700,
