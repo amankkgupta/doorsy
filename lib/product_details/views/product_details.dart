@@ -1,3 +1,6 @@
+import 'dart:io';
+
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_cashfree_pg_sdk/api/cferrorresponse/cferrorresponse.dart';
@@ -14,7 +17,6 @@ import 'package:doorsy/home/viewmodels/home_view_model.dart';
 import 'package:doorsy/payments/payment_gateway_config.dart';
 import 'package:doorsy/payments/services/cashfree_payment_service.dart';
 import 'package:doorsy/payments/services/razorpay_payment_service.dart';
-import 'package:doorsy/profile/views/documents_screen.dart';
 
 class ProductDetailsScreen extends StatefulWidget {
   const ProductDetailsScreen({super.key});
@@ -1160,6 +1162,7 @@ class _ApplicantDetailsScreen extends StatefulWidget {
 }
 
 class _ApplicantDetailsScreenState extends State<_ApplicantDetailsScreen> {
+  static const String _documentsBucket = 'documents';
   final TextEditingController _nameController = TextEditingController();
   final FocusNode _nameFocusNode = FocusNode();
   bool _isLoading = false;
@@ -1195,6 +1198,172 @@ class _ApplicantDetailsScreenState extends State<_ApplicantDetailsScreen> {
       .where((id) => id != null)
       .toSet()
       .toList(growable: false);
+
+  Future<PlatformFile?> _pickFile() async {
+    try {
+      final result = await FilePicker.platform.pickFiles(
+        type: FileType.custom,
+        withData: true,
+        allowedExtensions: const ['pdf', 'jpg', 'jpeg', 'png', 'webp'],
+      );
+
+      if (result == null || result.files.isEmpty) {
+        return null;
+      }
+
+      return result.files.single;
+    } on MissingPluginException catch (error) {
+      AppLogger.log('Apply file picker missing plugin: $error');
+
+      try {
+        final result = await FilePicker.platform.pickFiles(
+          type: FileType.any,
+          withData: true,
+        );
+
+        if (result == null || result.files.isEmpty) {
+          return null;
+        }
+
+        return result.files.single;
+      } on MissingPluginException catch (fallbackError) {
+        AppLogger.log(
+          'Apply fallback file picker missing plugin: $fallbackError',
+        );
+        if (!mounted) {
+          return null;
+        }
+
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'File picker is not available yet. Please fully restart the app.',
+            ),
+          ),
+        );
+        return null;
+      }
+    } catch (error) {
+      AppLogger.log('Apply file pick failed: $error');
+      return null;
+    }
+  }
+
+  Future<Uint8List> _readFileBytes(PlatformFile file) async {
+    if (file.bytes != null) {
+      return file.bytes!;
+    }
+
+    final filePath = file.path;
+    if (filePath == null || filePath.isEmpty) {
+      throw const FileSystemException('Unable to read the selected file.');
+    }
+
+    return File(filePath).readAsBytes();
+  }
+
+  String _buildStoragePath(String userId, String fileName) {
+    final sanitizedFileName =
+        fileName.replaceAll(RegExp(r'[^A-Za-z0-9._-]'), '_');
+    return '$userId/vault/${DateTime.now().millisecondsSinceEpoch}_$sanitizedFileName';
+  }
+
+  String _contentTypeForFileName(String fileName) {
+    final extension = fileName.split('.').last.toLowerCase();
+    switch (extension) {
+      case 'pdf':
+        return 'application/pdf';
+      case 'jpg':
+      case 'jpeg':
+        return 'image/jpeg';
+      case 'png':
+        return 'image/png';
+      case 'webp':
+        return 'image/webp';
+      default:
+        return 'application/octet-stream';
+    }
+  }
+
+  Future<void> _uploadDocumentForRequirement(String requirementName) async {
+    if (_isLoading) {
+      return;
+    }
+
+    FocusManager.instance.primaryFocus?.unfocus();
+
+    final file = await _pickFile();
+    if (file == null) {
+      return;
+    }
+
+    setState(() {
+      _errorMessage = null;
+      _selectedDocumentsByRequirement = Map<String, Map<String, dynamic>>.from(
+        _selectedDocumentsByRequirement,
+      )..[requirementName] = {
+          'id': null,
+          'name': file.name,
+          'value': '',
+          'file': file,
+        };
+    });
+  }
+
+  Future<void> _uploadPendingDocuments(String userId) async {
+    final updatedDocuments = Map<String, Map<String, dynamic>>.from(
+      _selectedDocumentsByRequirement,
+    );
+
+    for (final entry in updatedDocuments.entries) {
+      final requirementName = entry.key;
+      final document = Map<String, dynamic>.from(entry.value);
+      if (document['id'] != null) {
+        continue;
+      }
+
+      final file = document['file'];
+      if (file is! PlatformFile) {
+        throw Exception('Missing file for $requirementName.');
+      }
+
+      try {
+        final fileBytes = await _readFileBytes(file);
+        final storagePath = _buildStoragePath(userId, file.name);
+
+        await Supabase.instance.client.storage.from(_documentsBucket).uploadBinary(
+              storagePath,
+              fileBytes,
+              fileOptions: FileOptions(
+                contentType: _contentTypeForFileName(file.name),
+              ),
+            );
+
+        final response = await Supabase.instance.client
+            .from('vault')
+            .insert({
+              'user_id': userId,
+              'name': file.name,
+              'value': storagePath,
+              'type': 'file',
+            })
+            .select('id, name, value')
+            .single();
+
+        updatedDocuments[requirementName] = {
+          ...Map<String, dynamic>.from(response),
+          'file': file,
+        };
+      } catch (error) {
+        AppLogger.log(
+          'Apply document upload failed for $requirementName: $error',
+        );
+        rethrow;
+      }
+    }
+
+    _selectedDocumentsByRequirement = updatedDocuments;
+  }
 
   InputDecoration _inputDecoration({
     required String labelText,
@@ -1293,6 +1462,8 @@ class _ApplicantDetailsScreenState extends State<_ApplicantDetailsScreen> {
         throw Exception('User not signed in.');
       }
 
+      await _uploadPendingDocuments(userId);
+
       if (widget.isFreeProduct) {
         await widget.createFreeOrder(
           userId: userId,
@@ -1355,44 +1526,46 @@ class _ApplicantDetailsScreenState extends State<_ApplicantDetailsScreen> {
     ).popUntil((route) => route.isFirst);
   }
 
-  Future<void> _openDocumentSelector(String requirementName) async {
-    if (_isLoading) {
-      return;
-    }
-
-    FocusManager.instance.primaryFocus?.unfocus();
-
-    final initialDocument = _selectedDocumentsByRequirement[requirementName];
-
-    final selectedDocuments =
-        await Navigator.of(context).push<List<Map<String, dynamic>>>(
-      MaterialPageRoute(
-        builder: (_) => DocumentsScreen(
-          selectionMode: true,
-          singleSelection: true,
-          initialSelectedDocumentIds: initialDocument == null
-              ? const []
-              : [initialDocument['id']],
-        ),
-      ),
-    );
-
-    if (!mounted || selectedDocuments == null) {
-      return;
-    }
-
-    setState(() {
-      if (selectedDocuments.isEmpty) {
-        _selectedDocumentsByRequirement = Map<String, Map<String, dynamic>>.from(
-          _selectedDocumentsByRequirement,
-        )..remove(requirementName);
-      } else {
-        _selectedDocumentsByRequirement = Map<String, Map<String, dynamic>>.from(
-          _selectedDocumentsByRequirement,
-        )..[requirementName] = selectedDocuments.first;
-      }
-    });
-  }
+  // Future<void> _openDocumentSelector(String requirementName) async {
+  //   if (_isLoading) {
+  //     return;
+  //   }
+  //
+  //   FocusManager.instance.primaryFocus?.unfocus();
+  //
+  //   final initialDocument = _selectedDocumentsByRequirement[requirementName];
+  //
+  //   final selectedDocuments =
+  //       await Navigator.of(context).push<List<Map<String, dynamic>>>(
+  //     MaterialPageRoute(
+  //       builder: (_) => DocumentsScreen(
+  //         selectionMode: true,
+  //         singleSelection: true,
+  //         initialSelectedDocumentIds: initialDocument == null
+  //             ? const []
+  //             : [initialDocument['id']],
+  //       ),
+  //     ),
+  //   );
+  //
+  //   if (!mounted || selectedDocuments == null) {
+  //     return;
+  //   }
+  //
+  //   setState(() {
+  //     if (selectedDocuments.isEmpty) {
+  //       _selectedDocumentsByRequirement =
+  //           Map<String, Map<String, dynamic>>.from(
+  //         _selectedDocumentsByRequirement,
+  //       )..remove(requirementName);
+  //     } else {
+  //       _selectedDocumentsByRequirement =
+  //           Map<String, Map<String, dynamic>>.from(
+  //         _selectedDocumentsByRequirement,
+  //       )..[requirementName] = selectedDocuments.first;
+  //     }
+  //   });
+  // }
 
   @override
   Widget build(BuildContext context) {
@@ -1687,10 +1860,45 @@ class _ApplicantDetailsScreenState extends State<_ApplicantDetailsScreen> {
                                         ),
                                       ),
                                       const SizedBox(width: 10),
+                                      // OutlinedButton(
+                                      //   onPressed: isBusy
+                                      //       ? null
+                                      //       : () => _openDocumentSelector(
+                                      //           requirementName,
+                                      //         ),
+                                      //   style: OutlinedButton.styleFrom(
+                                      //     foregroundColor:
+                                      //         AppTheme.seedColor,
+                                      //     side: const BorderSide(
+                                      //       color: AppTheme.seedColor,
+                                      //     ),
+                                      //     padding: const EdgeInsets.symmetric(
+                                      //       horizontal: 14,
+                                      //       vertical: 10,
+                                      //     ),
+                                      //     minimumSize: Size.zero,
+                                      //     tapTargetSize:
+                                      //         MaterialTapTargetSize
+                                      //             .shrinkWrap,
+                                      //     shape: RoundedRectangleBorder(
+                                      //       borderRadius:
+                                      //           BorderRadius.circular(12),
+                                      //     ),
+                                      //   ),
+                                      //   child: Text(
+                                      //     selectedDocument == null
+                                      //         ? 'Select'
+                                      //         : 'Change',
+                                      //     style: const TextStyle(
+                                      //       fontSize: 13,
+                                      //       fontWeight: FontWeight.w700,
+                                      //     ),
+                                      //   ),
+                                      // ),
                                       OutlinedButton(
                                         onPressed: isBusy
                                             ? null
-                                            : () => _openDocumentSelector(
+                                            : () => _uploadDocumentForRequirement(
                                                 requirementName,
                                               ),
                                         style: OutlinedButton.styleFrom(
@@ -1714,7 +1922,7 @@ class _ApplicantDetailsScreenState extends State<_ApplicantDetailsScreen> {
                                         ),
                                         child: Text(
                                           selectedDocument == null
-                                              ? 'Select'
+                                              ? 'Upload'
                                               : 'Change',
                                           style: const TextStyle(
                                             fontSize: 13,
@@ -1758,7 +1966,7 @@ class _ApplicantDetailsScreenState extends State<_ApplicantDetailsScreen> {
                           );
                         }),
                         const Text(
-                          'Choose file from Secure Vault for each requirement.',
+                          'Upload file for each requirement. It will be added to Secure Vault automatically.',
                           style: TextStyle(
                             color: AppTheme.secondaryTextColor,
                             fontSize: 12,
