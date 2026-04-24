@@ -3,6 +3,7 @@ import 'package:doorsy/app_constants.dart';
 import 'package:doorsy/app_routes.dart';
 import 'package:doorsy/app_theme.dart';
 import 'package:doorsy/auth/viewmodels/auth_view_model.dart';
+import 'package:doorsy/home/viewmodels/home_view_model.dart';
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -242,7 +243,14 @@ class _SignedInProfile extends StatelessWidget {
                     ),
                   )
                 : null,
-            onTap: authViewModel.isLoading ? null : authViewModel.signOut,
+            onTap: authViewModel.isLoading
+                ? null
+                : () async {
+                    context.read<HomeViewModel>().updateCurrentIndex(
+                      HomeViewModel.homeTabIndex,
+                    );
+                    await authViewModel.signOut();
+                  },
           ),
           const SizedBox(height: 10),
           Align(

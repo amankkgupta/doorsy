@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import 'package:doorsy/app_logger.dart';
 import 'package:doorsy/app_constants.dart';
 import 'package:doorsy/notifications/notification_service.dart';
 
@@ -35,19 +36,30 @@ class AuthViewModel extends ChangeNotifier {
   User? _user;
   Map<String, dynamic>? _userRecord;
   String? _errorMessage;
+  String? _pendingHomeSnackBarMessage;
   bool _isLoading = false;
+  bool _isSigningIn = false;
+  bool _isSigningOut = false;
   bool _isGoogleInitialized = false;
   bool _isInitializing = true;
   bool _hasCompletedBootstrap = false;
 
   bool get isLoggedIn => _user != null;
   bool get isLoading => _isLoading;
+  bool get isSigningIn => _isSigningIn;
+  bool get isSigningOut => _isSigningOut;
   bool get isInitializing => _isInitializing;
   String? get errorMessage => _errorMessage;
   User? get user => _user;
   String? get referCode => _userRecord?['refer_code']?.toString();
   String? get appliedReferCode =>
       _userRecord?['applied_refer_code']?.toString();
+
+  String? takePendingHomeSnackBarMessage() {
+    final message = _pendingHomeSnackBarMessage;
+    _pendingHomeSnackBarMessage = null;
+    return message;
+  }
 
   Future<void> _bootstrapAuth() async {
     try {
@@ -81,6 +93,30 @@ class AuthViewModel extends ChangeNotifier {
     return normalized == null || normalized.isEmpty ? null : normalized;
   }
 
+  Future<String?> validateReferCode(String? referCode) async {
+    final normalizedReferCode = _sanitizeAppliedReferCode(referCode);
+    if (normalizedReferCode == null) {
+      return null;
+    }
+
+    try {
+      final response = await _supabase
+          .from('refer_code')
+          .select('refer_code')
+          .ilike('refer_code', normalizedReferCode)
+          .maybeSingle();
+      AppLogger.log('Refer code validation response: $response');
+
+      final matchedReferCode = response?['refer_code']?.toString();
+      return matchedReferCode == null || matchedReferCode.isEmpty
+          ? null
+          : matchedReferCode;
+    } catch (e) {
+      AppLogger.log('Refer code validation failed: $e');
+      rethrow;
+    }
+  }
+
   Future<void> _syncUserRecord() async {
     final authUser = _user ?? _supabase.auth.currentUser;
     if (authUser == null) {
@@ -89,14 +125,31 @@ class AuthViewModel extends ChangeNotifier {
     }
 
     try {
-      final response = await _supabase
-          .from('users')
-          .select('user_id, refer_code, applied_refer_code')
-          .eq('user_id', authUser.id)
-          .maybeSingle();
-      _userRecord = response == null
-          ? null
-          : Map<String, dynamic>.from(response);
+      final responses = await Future.wait<dynamic>([
+        _supabase
+            .from('users')
+            .select('applied_refer_code')
+            .eq('user_id', authUser.id)
+            .maybeSingle(),
+        _supabase
+            .from('refer_code')
+            .select('refer_code')
+            .eq('user_id', authUser.id)
+            .maybeSingle(),
+      ]);
+      final userResponse = responses[0] as Map<String, dynamic>?;
+      final referCodeResponse = responses[1] as Map<String, dynamic>?;
+
+      if (userResponse == null && referCodeResponse == null) {
+        _userRecord = null;
+      } else {
+        _userRecord = <String, dynamic>{
+          if (userResponse?['applied_refer_code'] != null)
+            'applied_refer_code': userResponse!['applied_refer_code'],
+          if (referCodeResponse?['refer_code'] != null)
+            'refer_code': referCodeResponse!['refer_code'],
+        };
+      }
       notifyListeners();
     } catch (error) {
       debugPrint('Unable to sync user referral record: $error');
@@ -109,11 +162,15 @@ class AuthViewModel extends ChangeNotifier {
   }) async {
     final existingUser = await _supabase
         .from('users')
-        .select('user_id, refer_code, applied_refer_code')
+        .select('user_id, applied_refer_code')
         .eq('user_id', authUser.id)
         .maybeSingle();
 
     if (existingUser != null) {
+      if (_sanitizeAppliedReferCode(appliedReferCode) != null) {
+        _pendingHomeSnackBarMessage =
+            'User already exists. Ineligible for referral.';
+      }
       _userRecord = Map<String, dynamic>.from(existingUser);
       return;
     }
@@ -139,15 +196,37 @@ class AuthViewModel extends ChangeNotifier {
           'user_id': authUser.id,
           'name': name,
           'email': authUser.email,
-          'refer_code': referCode,
           ...?appliedCodeToSave == null
               ? null
               : {'applied_refer_code': appliedCodeToSave},
         })
-        .select('user_id, refer_code, applied_refer_code')
+        .select('applied_refer_code')
         .single();
 
-    _userRecord = Map<String, dynamic>.from(insertedUser);
+    if (referCode != null) {
+      try {
+        final response = await _supabase.from('refer_code').insert({
+          'user_id': authUser.id,
+          'refer_code': referCode,
+        }).select().maybeSingle();
+        AppLogger.log('Refer code insert response: $response');
+      } catch (e) {
+        AppLogger.log('Refer code insert failed: $e');
+        // Rollback the created user to keep both-or-none semantics.
+        try {
+          await _supabase.from('users').delete().eq('user_id', authUser.id);
+          AppLogger.log('Rolled back user after refer_code insert failure for user ${authUser.id}');
+        } catch (deleteErr) {
+          AppLogger.log('Failed to rollback user after refer_code failure: $deleteErr');
+        }
+        rethrow;
+      }
+    }
+
+    _userRecord = <String, dynamic>{
+      ...Map<String, dynamic>.from(insertedUser),
+      ...?referCode == null ? null : {'refer_code': referCode},
+    };
   }
 
   Future<void> _initializeGoogleSignIn() async {
@@ -187,13 +266,29 @@ class AuthViewModel extends ChangeNotifier {
     _user = response.user ?? _supabase.auth.currentUser;
   }
 
+  Future<void> _clearFailedSignInSession() async {
+    try {
+      _supabase.auth.stopAutoRefresh();
+      await _googleSignIn.signOut();
+      await _supabase.auth.signOut(scope: SignOutScope.local);
+    } catch (e) {
+      AppLogger.log('Failed to clear sign-in session: $e');
+    } finally {
+      _user = null;
+      _userRecord = null;
+    }
+  }
+
   Future<void> signInWithGoogle({String? appliedReferCode}) async {
     if (_isLoading) {
       return;
     }
 
     _isLoading = true;
+    _isSigningIn = true;
+    _isSigningOut = false;
     _errorMessage = null;
+    var hasAuthenticatedWithProvider = false;
     notifyListeners();
 
     try {
@@ -212,6 +307,7 @@ class AuthViewModel extends ChangeNotifier {
       );
 
       await _signInToSupabaseWithGoogleUser(googleUser);
+      hasAuthenticatedWithProvider = true;
       if (_user != null) {
         await _ensureUserRecord(_user!, appliedReferCode: appliedReferCode);
         await _syncUserRecord();
@@ -219,15 +315,22 @@ class AuthViewModel extends ChangeNotifier {
       await NotificationService.requestPermissionAfterSignIn();
       _errorMessage = null;
     } on AuthException catch (error) {
+      if (hasAuthenticatedWithProvider) {
+        await _clearFailedSignInSession();
+      }
       debugPrint('Supabase auth error: $error');
       _errorMessage = 'Unable to sign in right now. Please try again.';
     } on GoogleSignInException catch (error) {
       debugPrint('Google sign-in error: $error');
       _errorMessage = 'Sign in failed. Please try again.';
     } catch (e) {
+      if (hasAuthenticatedWithProvider) {
+        await _clearFailedSignInSession();
+      }
       debugPrint('Unexpected auth error: $e');
       _errorMessage = 'Unable to sign in with Google right now.';
     } finally {
+      _isSigningIn = false;
       _isLoading = false;
       notifyListeners();
     }
@@ -239,6 +342,8 @@ class AuthViewModel extends ChangeNotifier {
     }
 
     _isLoading = true;
+    _isSigningOut = true;
+    _isSigningIn = false;
     _errorMessage = null;
     notifyListeners();
 
@@ -258,6 +363,7 @@ class AuthViewModel extends ChangeNotifier {
     } catch (_) {
       _errorMessage = 'Unable to sign out right now.';
     } finally {
+      _isSigningOut = false;
       _isLoading = false;
       notifyListeners();
     }

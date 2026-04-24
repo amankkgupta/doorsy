@@ -41,7 +41,7 @@ class RazorpayPaymentService {
       final payload = Map<String, dynamic>.from(response.data as Map);
       return RazorpayOrderSession.fromMap(payload);
     } catch (error) {
-      print(error);
+      AppLogger.log('Razorpay createOrderSession failed: $error');
       rethrow;
     }
   }
@@ -74,7 +74,7 @@ class RazorpayPaymentService {
       final payload = Map<String, dynamic>.from(response.data as Map);
       return (payload['order_status'] ?? '').toString();
     } catch (error) {
-      print(error);
+      AppLogger.log('Razorpay verifyOrder failed: $error');
       rethrow;
     }
   }
@@ -106,7 +106,7 @@ class RazorpayPaymentService {
 
       gateway.open(options);
     } catch (error) {
-      print(error);
+      AppLogger.log('Razorpay openCheckout failed: $error');
       rethrow;
     }
   }

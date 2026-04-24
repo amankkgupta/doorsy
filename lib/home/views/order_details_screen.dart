@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import 'package:doorsy/app_logger.dart';
 import 'package:doorsy/app_theme.dart';
 
 class OrderDetailsScreen extends StatefulWidget {
@@ -71,7 +72,7 @@ class _OrderDetailsScreenState extends State<OrderDetailsScreen> {
 
       return Map<String, dynamic>.from(response);
     } catch (error) {
-      print(error);
+      AppLogger.log('Order details fetch failed: $error');
       rethrow;
     }
   }
@@ -198,7 +199,7 @@ class _OrderDetailsScreenState extends State<OrderDetailsScreen> {
         ),
       );
     } catch (e) {
-      print(e);
+      AppLogger.log('Document download failed: $e');
       if (!mounted) {
         return;
       }

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -17,45 +19,135 @@ class SignInScreen extends StatefulWidget {
 }
 
 class _SignInScreenState extends State<SignInScreen> {
-  static const List<String> _serviceSteps = [
-    'Choose the service you want from our catalog.',
-    'Share details and upload required documents.',
-    'We process your request and provide guided support till completion.',
+  static const List<String> _sliderImages = [
+    AppAssets.signInSlide1,
+    AppAssets.signInSlide2,
+    AppAssets.signInSlide3,
   ];
-
-  static const List<({IconData icon, String title})>
-  _supportHighlights = [
-    (
-      icon: Icons.support_agent_rounded,
-      title: 'Expert form-filling assistance',
-    ),
-    (
-      icon: Icons.verified_user_rounded,
-      title: 'Document and detail verification support',
-    ),
-    (
-      icon: Icons.chat_rounded,
-      title: 'Help on call and chat during the process',
-    ),
-    (
-      icon: Icons.task_alt_rounded,
-      title: 'End-to-end guidance until service completion',
-    ),
-  ];
+  static const Duration _autoSlideInterval = Duration(seconds: 3);
+  static const Duration _slideAnimationDuration = Duration(milliseconds: 350);
 
   late final TextEditingController _referCodeController;
+  late final PageController _sliderController;
+  Timer? _autoSlideTimer;
   bool _showReferCodeField = false;
+  bool _isApplyingReferCode = false;
+  String? _referCodeMessage;
+  String? _appliedReferCode;
+  int _currentSlide = 0;
+  bool _isUserDraggingSlider = false;
 
   @override
   void initState() {
     super.initState();
     _referCodeController = TextEditingController();
+    _sliderController = PageController();
+    _startAutoSlide();
+  }
+
+  void _startAutoSlide() {
+    if (_sliderImages.length <= 1) {
+      return;
+    }
+
+    _autoSlideTimer?.cancel();
+    _autoSlideTimer = Timer.periodic(_autoSlideInterval, (_) {
+      if (!mounted || !_sliderController.hasClients) {
+        return;
+      }
+
+      final nextPage = (_currentSlide + 1) % _sliderImages.length;
+      _sliderController.animateToPage(
+        nextPage,
+        duration: _slideAnimationDuration,
+        curve: Curves.easeInOut,
+      );
+    });
+  }
+
+  void _stopAutoSlide() {
+    _autoSlideTimer?.cancel();
+    _autoSlideTimer = null;
   }
 
   @override
   void dispose() {
+    _stopAutoSlide();
     _referCodeController.dispose();
+    _sliderController.dispose();
     super.dispose();
+  }
+
+  bool get _isReferCodeApplied => _appliedReferCode != null;
+
+  void _handleReferCodeChanged(String value) {
+    if (!_isReferCodeApplied) {
+      return;
+    }
+
+    final trimmedValue = value.trim().toLowerCase();
+    if (_appliedReferCode != null && trimmedValue == _appliedReferCode) {
+      return;
+    }
+
+    setState(() {
+      _appliedReferCode = null;
+      _referCodeMessage = 'Referral code changed. Apply again to continue.';
+    });
+  }
+
+  Future<void> _applyReferCode(AuthViewModel authViewModel) async {
+    FocusScope.of(context).unfocus();
+
+    final referCode = _referCodeController.text.trim();
+    if (referCode.isEmpty) {
+      setState(() {
+        _appliedReferCode = null;
+        _referCodeMessage = 'Enter a referral code to continue.';
+      });
+      return;
+    }
+
+    setState(() {
+      _isApplyingReferCode = true;
+      _referCodeMessage = null;
+    });
+
+    try {
+      final matchedReferCode = await authViewModel.validateReferCode(referCode);
+      if (!mounted) {
+        return;
+      }
+
+      if (matchedReferCode == null) {
+        setState(() {
+          _isApplyingReferCode = false;
+          _appliedReferCode = null;
+          _referCodeMessage = 'Invalid referral code.';
+        });
+        return;
+      }
+
+      setState(() {
+        _isApplyingReferCode = false;
+        _appliedReferCode = matchedReferCode.toLowerCase();
+        _referCodeController.text = matchedReferCode;
+        _referCodeController.selection = TextSelection.collapsed(
+          offset: matchedReferCode.length,
+        );
+        _referCodeMessage = 'Referral code applied successfully.';
+      });
+    } catch (_) {
+      if (!mounted) {
+        return;
+      }
+
+      setState(() {
+        _isApplyingReferCode = false;
+        _appliedReferCode = null;
+        _referCodeMessage = 'Unable to verify referral code right now.';
+      });
+    }
   }
 
   @override
@@ -63,16 +155,16 @@ class _SignInScreenState extends State<SignInScreen> {
     return Consumer<AuthViewModel>(
       builder: (context, authViewModel, _) {
         if (!authViewModel.isInitializing && authViewModel.isLoggedIn) {
+          final homeViewModel = context.read<HomeViewModel>();
+          final navigator = Navigator.of(context);
           WidgetsBinding.instance.addPostFrameCallback((_) {
             if (!context.mounted) {
               return;
             }
 
-            context.read<HomeViewModel>().resetToHomeTab();
+            homeViewModel.updateCurrentIndex(HomeViewModel.homeTabIndex);
 
-            Navigator.of(
-              context,
-            ).pushNamedAndRemoveUntil(AppRoutes.home, (route) => false);
+            navigator.pushNamedAndRemoveUntil(AppRoutes.home, (route) => false);
           });
         }
 
@@ -86,6 +178,11 @@ class _SignInScreenState extends State<SignInScreen> {
                 showReferCodeField: _showReferCodeField,
                 referCodeController: _referCodeController,
                 authViewModel: authViewModel,
+                isApplyingReferCode: _isApplyingReferCode,
+                isReferCodeApplied: _isReferCodeApplied,
+                referCodeMessage: _referCodeMessage,
+                onApplyReferCode: () => _applyReferCode(authViewModel),
+                onReferCodeChanged: _handleReferCodeChanged,
                 onToggleReferCode: () {
                   setState(() {
                     _showReferCodeField = !_showReferCodeField;
@@ -109,166 +206,61 @@ class _SignInScreenState extends State<SignInScreen> {
             child: SafeArea(
               bottom: false,
               child: Stack(
+                fit: StackFit.expand,
                 children: [
-                  Positioned(
-                    top: -80,
-                    right: -40,
-                    child: Container(
-                      width: 220,
-                      height: 220,
-                      decoration: const BoxDecoration(
-                        shape: BoxShape.circle,
-                        gradient: RadialGradient(
-                          colors: [Color(0x3348B7D6), Color(0x0048B7D6)],
-                        ),
-                      ),
-                    ),
-                  ),
-                  Positioned(
-                    top: 120,
-                    left: -70,
-                    child: Container(
-                      width: 180,
-                      height: 180,
-                      decoration: const BoxDecoration(
-                        shape: BoxShape.circle,
-                        gradient: RadialGradient(
-                          colors: [Color(0x180B6E8A), Color(0x000B6E8A)],
-                        ),
-                      ),
-                    ),
-                  ),
-                  SingleChildScrollView(
-                    padding: const EdgeInsets.fromLTRB(20, 18, 20, 260),
-                    child: Center(
-                      child: ConstrainedBox(
-                        constraints: const BoxConstraints(maxWidth: 460),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Container(
-                              padding: const EdgeInsets.all(24),
-                              decoration: BoxDecoration(
-                                gradient: const LinearGradient(
-                                  colors: [
-                                    AppTheme.splashDark,
-                                    AppTheme.splashMid,
-                                    AppTheme.splashLight,
-                                  ],
-                                  begin: Alignment.topLeft,
-                                  end: Alignment.bottomRight,
-                                ),
-                                borderRadius: BorderRadius.circular(32),
-                                boxShadow: const [
-                                  BoxShadow(
-                                    color: Color(0x1A0B6E8A),
-                                    blurRadius: 28,
-                                    offset: Offset(0, 14),
-                                  ),
-                                ],
-                              ),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
+                  NotificationListener<ScrollNotification>(
+                    onNotification: (notification) {
+                      if (notification is ScrollStartNotification &&
+                          notification.dragDetails != null) {
+                        _isUserDraggingSlider = true;
+                        _stopAutoSlide();
+                      }
 
-                                  const Text(
-                                    'Avail Services with simple guided support in one place.',
-                                    style: TextStyle(
-                                      color: Colors.white,
-                                      fontSize: 24,
-                                      fontWeight: FontWeight.w800,
-                                      height: 1.15,
-                                    ),
-                                  ),
-                                  const SizedBox(height: 22),
-                                  Wrap(
-                                    spacing: 10,
-                                    runSpacing: 10,
-                                    children: const [
-                                      _HeroBadge(label: 'Government Schemes'),
-                                      _HeroBadge(label: 'Exam Forms'),
-                                      _HeroBadge(label: 'CSC Services'),
-                                      _HeroBadge(label: 'Many more'),
-                                    ],
-                                  ),
-                                ],
-                              ),
-                            ),
-                            const SizedBox(height: 20),
-                            const Text(
-                              'Steps for availing services',
-                              style: TextStyle(
-                                color: AppTheme.primaryTextColor,
-                                fontSize: 22,
-                                fontWeight: FontWeight.w800,
-                              ),
-                            ),
-                            const SizedBox(height: 12),
-                            ..._serviceSteps.asMap().entries.map(
-                              (entry) => Padding(
-                                padding: const EdgeInsets.only(bottom: 12),
-                                child: _StepPanel(
-                                  stepNumber: entry.key + 1,
-                                  title: entry.value,
-                                ),
-                              ),
-                            ),
-                            const SizedBox(height: 8),
-                            const Text(
-                              'Support we provide',
-                              style: TextStyle(
-                                color: AppTheme.primaryTextColor,
-                                fontSize: 22,
-                                fontWeight: FontWeight.w800,
-                              ),
-                            ),
-                            const SizedBox(height: 12),
-                            ..._supportHighlights.map(
-                              (feature) => Padding(
-                                padding: const EdgeInsets.only(bottom: 12),
-                                child: _FeaturePanel(
-                                  icon: feature.icon,
-                                  title: feature.title,
-                                ),
-                              ),
-                            ),
-                            const SizedBox(height: 10),
-                            Container(
-                              width: double.infinity,
-                              padding: const EdgeInsets.all(18),
-                              decoration: BoxDecoration(
-                                color: Colors.white,
-                                borderRadius: BorderRadius.circular(24),
-                                border: Border.all(
-                                  color: const Color(0xFFD8EAF0),
-                                ),
-                              ),
-                              child: const Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    'Why sign in?',
-                                    style: TextStyle(
-                                      color: AppTheme.primaryTextColor,
-                                      fontSize: 16,
-                                      fontWeight: FontWeight.w800,
-                                    ),
-                                  ),
-                                  SizedBox(height: 8),
-                                  Text(
-                                    'Signing in lets us save your uploaded documents, sync your orders across sessions, and keep support connected to your requests.',
-                                    style: TextStyle(
-                                      color: AppTheme.secondaryTextColor,
-                                      fontSize: 14,
-                                      height: 1.5,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
+                      if (notification is ScrollEndNotification &&
+                          _isUserDraggingSlider) {
+                        _isUserDraggingSlider = false;
+                        _startAutoSlide();
+                      }
+                      return false;
+                    },
+                    child: PageView.builder(
+                      controller: _sliderController,
+                      itemCount: _sliderImages.length,
+                      onPageChanged: (index) {
+                        setState(() {
+                          _currentSlide = index;
+                        });
+                      },
+                      itemBuilder: (context, index) {
+                        return Image.asset(
+                          _sliderImages[index],
+                          fit: BoxFit.cover,
+                          alignment: Alignment.topCenter,
+                        );
+                      },
+                    ),
+                  ),
+                  Positioned(
+                    left: 0,
+                    right: 0,
+                    bottom: 16,
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: List.generate(_sliderImages.length, (index) {
+                        final isActive = _currentSlide == index;
+                        return AnimatedContainer(
+                          duration: const Duration(milliseconds: 200),
+                          margin: const EdgeInsets.symmetric(horizontal: 4),
+                          width: isActive ? 18 : 8,
+                          height: 8,
+                          decoration: BoxDecoration(
+                            color: isActive
+                                ? Colors.white
+                                : Colors.white.withValues(alpha: 0.55),
+                            borderRadius: BorderRadius.circular(999),
+                          ),
+                        );
+                      }),
                     ),
                   ),
                 ],
@@ -286,17 +278,34 @@ class _SignInActionPanel extends StatelessWidget {
     required this.showReferCodeField,
     required this.referCodeController,
     required this.authViewModel,
+    required this.isApplyingReferCode,
+    required this.isReferCodeApplied,
+    required this.referCodeMessage,
+    required this.onApplyReferCode,
+    required this.onReferCodeChanged,
     required this.onToggleReferCode,
   });
 
   final bool showReferCodeField;
   final TextEditingController referCodeController;
   final AuthViewModel authViewModel;
+  final bool isApplyingReferCode;
+  final bool isReferCodeApplied;
+  final String? referCodeMessage;
+  final VoidCallback onApplyReferCode;
+  final ValueChanged<String> onReferCodeChanged;
   final VoidCallback onToggleReferCode;
 
   @override
   Widget build(BuildContext context) {
-    final isDisabled = authViewModel.isLoading || authViewModel.isInitializing;
+    final isSignInBusy =
+        authViewModel.isSigningIn || authViewModel.isInitializing;
+    final isGoogleButtonDisabled = isSignInBusy || isApplyingReferCode;
+    final isReferCodeInteractionDisabled =
+        authViewModel.isSigningIn ||
+        authViewModel.isSigningOut ||
+        authViewModel.isInitializing ||
+        isApplyingReferCode;
 
     return Container(
       padding: const EdgeInsets.fromLTRB(18, 16, 18, 18),
@@ -318,10 +327,12 @@ class _SignInActionPanel extends StatelessWidget {
           SizedBox(
             height: 56,
             child: OutlinedButton(
-              onPressed: isDisabled
+              onPressed: isGoogleButtonDisabled
                   ? null
                   : () => authViewModel.signInWithGoogle(
-                      appliedReferCode: referCodeController.text,
+                      appliedReferCode: isReferCodeApplied
+                          ? referCodeController.text
+                          : null,
                     ),
               style: OutlinedButton.styleFrom(
                 backgroundColor: Colors.white,
@@ -334,7 +345,7 @@ class _SignInActionPanel extends StatelessWidget {
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  if (isDisabled)
+                  if (authViewModel.isSigningIn)
                     const SizedBox(
                       width: 20,
                       height: 20,
@@ -357,7 +368,7 @@ class _SignInActionPanel extends StatelessWidget {
                     ),
                   const SizedBox(width: 12),
                   Text(
-                    authViewModel.isLoading
+                    authViewModel.isSigningIn
                         ? 'Signing in...'
                         : 'Continue with Google',
                     style: const TextStyle(
@@ -382,11 +393,11 @@ class _SignInActionPanel extends StatelessWidget {
                 ),
               ),
               InkWell(
-                onTap: isDisabled ? null : onToggleReferCode,
+                onTap: isReferCodeInteractionDisabled ? null : onToggleReferCode,
                 child: Text(
                   showReferCodeField ? 'Hide' : 'Apply',
                   style: TextStyle(
-                    color: isDisabled
+                    color: isReferCodeInteractionDisabled
                         ? AppTheme.secondaryTextColor
                         : AppTheme.seedColor,
                     fontSize: 13,
@@ -398,35 +409,80 @@ class _SignInActionPanel extends StatelessWidget {
           ),
           if (showReferCodeField) ...[
             const SizedBox(height: 10),
-            TextField(
-              controller: referCodeController,
-              enabled: !isDisabled,
-              textCapitalization: TextCapitalization.none,
-              textInputAction: TextInputAction.done,
-              decoration: InputDecoration(
-                labelText: 'Referral code',
-                hintText: 'Enter code',
-                filled: true,
-                fillColor: const Color(0xFFF8FBFD),
-                contentPadding: const EdgeInsets.symmetric(
-                  horizontal: 18,
-                  vertical: 16,
-                ),
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(18),
-                  borderSide: const BorderSide(color: Color(0xFFDCEBF1)),
-                ),
-                enabledBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(18),
-                  borderSide: const BorderSide(color: Color(0xFFDCEBF1)),
-                ),
-                focusedBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(18),
-                  borderSide: const BorderSide(
-                    color: AppTheme.seedColor,
-                    width: 1.4,
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(
+                  child: TextField(
+                    controller: referCodeController,
+                    enabled: !isReferCodeInteractionDisabled,
+                    onChanged: onReferCodeChanged,
+                    textCapitalization: TextCapitalization.none,
+                    textInputAction: TextInputAction.done,
+                    decoration: InputDecoration(
+                      labelText: 'Referral code',
+                      hintText: 'Enter code',
+                      filled: true,
+                      fillColor: const Color(0xFFF8FBFD),
+                      contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 18,
+                        vertical: 16,
+                      ),
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(18),
+                        borderSide: const BorderSide(color: Color(0xFFDCEBF1)),
+                      ),
+                      enabledBorder: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(18),
+                        borderSide: const BorderSide(color: Color(0xFFDCEBF1)),
+                      ),
+                      focusedBorder: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(18),
+                        borderSide: const BorderSide(
+                          color: AppTheme.seedColor,
+                          width: 1.4,
+                        ),
+                      ),
+                    ),
                   ),
                 ),
+                const SizedBox(width: 10),
+                SizedBox(
+                  height: 54,
+                  child: ElevatedButton(
+                    onPressed: isReferCodeInteractionDisabled
+                        ? null
+                        : onApplyReferCode,
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: AppTheme.seedColor,
+                      foregroundColor: Colors.white,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(16),
+                      ),
+                    ),
+                    child: Text(
+                      isReferCodeApplied ? 'Applied' : 'Apply',
+                      style: const TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ],
+          if (referCodeMessage != null) ...[
+            const SizedBox(height: 10),
+            Text(
+              referCodeMessage!,
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                color: isReferCodeApplied
+                    ? const Color(0xFF239D55)
+                    : Colors.redAccent,
+                fontSize: 13,
+                height: 1.4,
               ),
             ),
           ],
@@ -478,144 +534,6 @@ class _SignInActionPanel extends StatelessWidget {
                   ),
                 ),
               ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _HeroBadge extends StatelessWidget {
-  const _HeroBadge({required this.label});
-
-  final String label;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
-      decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: 0.14),
-        borderRadius: BorderRadius.circular(999),
-        border: Border.all(color: Colors.white.withValues(alpha: 0.16)),
-      ),
-      child: Text(
-        label,
-        style: const TextStyle(
-          color: Colors.white,
-          fontSize: 13,
-          fontWeight: FontWeight.w700,
-        ),
-      ),
-    );
-  }
-}
-
-class _FeaturePanel extends StatelessWidget {
-  const _FeaturePanel({required this.icon, required this.title});
-
-  final IconData icon;
-  final String title;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(18),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(24),
-        boxShadow: const [
-          BoxShadow(
-            color: Color(0x120B6E8A),
-            blurRadius: 16,
-            offset: Offset(0, 8),
-          ),
-        ],
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.center,
-        children: [
-          Container(
-            width: 48,
-            height: 48,
-            decoration: BoxDecoration(
-              color: const Color(0xFFE9F7FB),
-              borderRadius: BorderRadius.circular(16),
-            ),
-            alignment: Alignment.center,
-            child: Icon(icon, color: AppTheme.seedColor, size: 24),
-          ),
-          const SizedBox(width: 14),
-          Expanded(
-            child: Text(
-              title,
-              style: const TextStyle(
-                color: AppTheme.primaryTextColor,
-                fontSize: 16,
-                fontWeight: FontWeight.w800,
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _StepPanel extends StatelessWidget {
-  const _StepPanel({required this.stepNumber, required this.title});
-
-  final int stepNumber;
-  final String title;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(18),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(24),
-        boxShadow: const [
-          BoxShadow(
-            color: Color(0x120B6E8A),
-            blurRadius: 16,
-            offset: Offset(0, 8),
-          ),
-        ],
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.center,
-        children: [
-          Container(
-            width: 36,
-            height: 36,
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-              color: const Color(0xFFE9F7FB),
-              borderRadius: BorderRadius.circular(12),
-            ),
-            child: Text(
-              '$stepNumber',
-              style: const TextStyle(
-                color: AppTheme.seedColor,
-                fontSize: 16,
-                fontWeight: FontWeight.w800,
-              ),
-            ),
-          ),
-          const SizedBox(width: 14),
-          Expanded(
-            child: Text(
-              title,
-              style: const TextStyle(
-                color: AppTheme.primaryTextColor,
-                fontSize: 15,
-                height: 1.4,
-                fontWeight: FontWeight.w700,
-              ),
             ),
           ),
         ],

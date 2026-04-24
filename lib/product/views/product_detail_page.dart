@@ -546,7 +546,7 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
 
     return Scaffold(
       backgroundColor: const Color(0xFFF4FAFC),
-      appBar: AppBar(title: const Text('Product Details')),
+      appBar: AppBar(title: const Text('Service Details')),
       bottomNavigationBar: SafeArea(
         minimum: const EdgeInsets.fromLTRB(20, 12, 20, 20),
         child: SizedBox(

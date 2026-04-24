@@ -34,6 +34,26 @@ class _HomeScreenState extends State<HomeScreen> {
   bool _hasCheckedForUpdate = false;
   bool _isShowingUpdateDialog = false;
 
+  void _showPendingReferralSnackBar() {
+    final authViewModel = context.read<AuthViewModel>();
+    final scaffoldMessenger = ScaffoldMessenger.maybeOf(context);
+    final message = authViewModel.takePendingHomeSnackBarMessage();
+
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) {
+        return;
+      }
+
+      if (message == null || message.isEmpty || scaffoldMessenger == null) {
+        return;
+      }
+
+      scaffoldMessenger
+        ..hideCurrentSnackBar()
+        ..showSnackBar(SnackBar(content: Text(message)));
+    });
+  }
+
   Future<void> _checkForUpdateOnHomeLoad() async {
     try {
       if (!mounted || _hasCheckedForUpdate || _isShowingUpdateDialog) {
@@ -129,6 +149,8 @@ class _HomeScreenState extends State<HomeScreen> {
     return Consumer2<HomeViewModel, AuthViewModel>(
       builder: (context, viewModel, authViewModel, _) {
         final userId = authViewModel.user?.id;
+
+        _showPendingReferralSnackBar();
 
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (!mounted) {
@@ -2817,12 +2839,29 @@ class _OrdersTabState extends State<OrdersTab> {
   static const int _pageSize = 5;
 
   final List<Map<String, dynamic>> _orders = [];
+  HomeViewModel? _homeViewModel;
   String? _lastUserId;
   int? _lastIndex;
   bool _isInitialLoading = false;
   bool _isLoadingMore = false;
   bool _hasMore = true;
   Object? _error;
+  bool _isDisposed = false;
+
+  bool get _canUpdateState => mounted && !_isDisposed;
+
+  void _setStateIfActive(VoidCallback fn) {
+    if (!_canUpdateState) {
+      return;
+    }
+    setState(fn);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _homeViewModel ??= context.read<HomeViewModel>();
+  }
 
   Future<List<Map<String, dynamic>>> _fetchOrdersPage(
     String userId, {
@@ -2847,7 +2886,7 @@ class _OrdersTabState extends State<OrdersTab> {
     }
 
     if (reset) {
-      setState(() {
+      _setStateIfActive(() {
         _isInitialLoading = true;
         _isLoadingMore = false;
         _error = null;
@@ -2858,7 +2897,7 @@ class _OrdersTabState extends State<OrdersTab> {
       if (!_hasMore) {
         return;
       }
-      setState(() {
+      _setStateIfActive(() {
         _isLoadingMore = true;
         _error = null;
       });
@@ -2869,11 +2908,11 @@ class _OrdersTabState extends State<OrdersTab> {
       final to = from + _pageSize - 1;
       final items = await _fetchOrdersPage(userId, from: from, to: to);
 
-      if (!mounted) {
+      if (!_canUpdateState) {
         return;
       }
 
-      setState(() {
+      _setStateIfActive(() {
         if (reset) {
           _orders
             ..clear()
@@ -2884,19 +2923,17 @@ class _OrdersTabState extends State<OrdersTab> {
         _hasMore = items.length == _pageSize;
       });
     } catch (error) {
-      if (!mounted) {
+      if (!_canUpdateState) {
         return;
       }
-      setState(() {
+      _setStateIfActive(() {
         _error = error;
       });
     } finally {
-      if (mounted) {
-        setState(() {
-          _isInitialLoading = false;
-          _isLoadingMore = false;
-        });
-      }
+      _setStateIfActive(() {
+        _isInitialLoading = false;
+        _isLoadingMore = false;
+      });
     }
   }
 
@@ -3086,7 +3123,8 @@ class _OrdersTabState extends State<OrdersTab> {
 
   @override
   void dispose() {
-    context.read<HomeViewModel>().clearOrdersRefreshAction();
+    _isDisposed = true;
+    _homeViewModel?.clearOrdersRefreshAction();
     super.dispose();
   }
 }
