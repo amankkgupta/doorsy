@@ -299,6 +299,10 @@ class HomeViewModel extends ChangeNotifier {
     notifyListeners();
   }
 
+  void resetToHomeTab() {
+    updateCurrentIndex(homeTabIndex);
+  }
+
   void requestOrdersRefresh() {
     _ordersRefreshAction?.call();
   }

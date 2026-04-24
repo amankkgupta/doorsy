@@ -7,6 +7,7 @@ import 'package:doorsy/app_routes.dart';
 import 'package:doorsy/app_theme.dart';
 import 'package:doorsy/assets.dart';
 import 'package:doorsy/auth/viewmodels/auth_view_model.dart';
+import 'package:doorsy/home/viewmodels/home_view_model.dart';
 
 class SignInScreen extends StatefulWidget {
   const SignInScreen({super.key});
@@ -66,6 +67,8 @@ class _SignInScreenState extends State<SignInScreen> {
             if (!context.mounted) {
               return;
             }
+
+            context.read<HomeViewModel>().resetToHomeTab();
 
             Navigator.of(
               context,
