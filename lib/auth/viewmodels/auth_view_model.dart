@@ -220,7 +220,7 @@ class AuthViewModel extends ChangeNotifier {
       _errorMessage = null;
     } on AuthException catch (error) {
       debugPrint('Supabase auth error: $error');
-      _errorMessage = error.message;
+      _errorMessage = 'Unable to sign in right now. Please try again.';
     } on GoogleSignInException catch (error) {
       debugPrint('Google sign-in error: $error');
       _errorMessage = 'Sign in failed. Please try again.';
@@ -250,9 +250,11 @@ class AuthViewModel extends ChangeNotifier {
       _userRecord = null;
       _errorMessage = null;
     } on AuthException catch (error) {
-      _errorMessage = error.message;
+      debugPrint('Supabase sign out error: $error');
+      _errorMessage = 'Unable to sign out right now.';
     } on GoogleSignInException catch (error) {
-      _errorMessage = error.description ?? 'Google sign out failed.';
+      debugPrint('Google sign out error: $error');
+      _errorMessage = 'Unable to sign out right now.';
     } catch (_) {
       _errorMessage = 'Unable to sign out right now.';
     } finally {

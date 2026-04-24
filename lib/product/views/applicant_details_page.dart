@@ -410,11 +410,14 @@ class _ApplicantDetailsScreenState extends State<ApplicantDetailsScreen> {
         ),
       );
     } on PostgrestException catch (error) {
+      AppLogger.log('Applicant details submit failed: ${error.message}');
       if (!mounted) {
         return;
       }
       setState(() {
-        _errorMessage = error.message;
+        _errorMessage = widget.isFreeProduct
+            ? 'Unable to create your order right now.'
+            : 'Unable to prepare your order right now.';
       });
     } catch (_) {
       if (!mounted) {
@@ -451,6 +454,149 @@ class _ApplicantDetailsScreenState extends State<ApplicantDetailsScreen> {
 
         return Scaffold(
           appBar: AppBar(title: const Text('Applicant Details')),
+          bottomNavigationBar: _isApplied
+              ? null
+              : SafeArea(
+                  top: false,
+                  child: Container(
+                    padding: const EdgeInsets.fromLTRB(16, 12, 16, 20),
+                    decoration: const BoxDecoration(color: Color(0xFFF4FAFC)),
+                    child: Container(
+                      padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        borderRadius: BorderRadius.circular(24),
+                        boxShadow: const [
+                          BoxShadow(
+                            color: AppTheme.cardShadowColor,
+                            blurRadius: 18,
+                            offset: Offset(0, 10),
+                          ),
+                        ],
+                      ),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          InkWell(
+                            borderRadius: BorderRadius.circular(12),
+                            onTap: isBusy
+                                ? null
+                                : () {
+                                    setState(() {
+                                      _hasAgreedToShareDocuments =
+                                          !_hasAgreedToShareDocuments;
+                                    });
+                                  },
+                            child: Row(
+                              crossAxisAlignment: CrossAxisAlignment.center,
+                              children: [
+                                Theme(
+                                  data: Theme.of(context).copyWith(
+                                    checkboxTheme: CheckboxThemeData(
+                                      shape: RoundedRectangleBorder(
+                                        borderRadius: BorderRadius.circular(4),
+                                      ),
+                                      visualDensity: VisualDensity.compact,
+                                      materialTapTargetSize:
+                                          MaterialTapTargetSize.shrinkWrap,
+                                    ),
+                                  ),
+                                  child: Checkbox(
+                                    value: _hasAgreedToShareDocuments,
+                                    onChanged: isBusy
+                                        ? null
+                                        : (value) {
+                                            setState(() {
+                                              _hasAgreedToShareDocuments =
+                                                  value ?? false;
+                                            });
+                                          },
+                                  ),
+                                ),
+                                const SizedBox(width: 4),
+                                Expanded(
+                                  child: Wrap(
+                                    crossAxisAlignment:
+                                        WrapCrossAlignment.center,
+                                    children: [
+                                      const Text(
+                                        'I agree to ',
+                                        style: TextStyle(
+                                          color: AppTheme.primaryTextColor,
+                                          fontSize: 13,
+                                          height: 1.4,
+                                        ),
+                                      ),
+                                      GestureDetector(
+                                        onTap: widget.openTermsUrl,
+                                        child: const Text(
+                                          'terms and conditions',
+                                          style: TextStyle(
+                                            color: AppTheme.seedColor,
+                                            fontSize: 13,
+                                            height: 1.4,
+                                            fontWeight: FontWeight.w700,
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          if (_errorMessage != null) ...[
+                            const SizedBox(height: 10),
+                            Align(
+                              alignment: Alignment.centerLeft,
+                              child: Text(
+                                _errorMessage!,
+                                style: const TextStyle(
+                                  color: Colors.redAccent,
+                                  fontSize: 13,
+                                ),
+                              ),
+                            ),
+                          ],
+                          const SizedBox(height: 14),
+                          SizedBox(
+                            width: double.infinity,
+                            height: 48,
+                            child: ElevatedButton(
+                              onPressed: isBusy ? null : _handleSubmit,
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: AppTheme.seedColor,
+                                foregroundColor: Colors.white,
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(16),
+                                ),
+                              ),
+                              child: _isLoading
+                                  ? const SizedBox(
+                                      width: 20,
+                                      height: 20,
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 2.4,
+                                        valueColor:
+                                            AlwaysStoppedAnimation<Color>(
+                                              Colors.white,
+                                            ),
+                                      ),
+                                    )
+                                  : const Text(
+                                      'Book Service',
+                                      style: TextStyle(
+                                        fontSize: 15,
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                    ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
           body: SafeArea(
             child: GestureDetector(
               behavior: HitTestBehavior.translucent,
@@ -458,7 +604,12 @@ class _ApplicantDetailsScreenState extends State<ApplicantDetailsScreen> {
               child: Stack(
                 children: [
                   SingleChildScrollView(
-                    padding: const EdgeInsets.fromLTRB(16, 16, 16, 20),
+                    padding: EdgeInsets.fromLTRB(
+                      16,
+                      16,
+                      16,
+                      _isApplied ? 20 : 220,
+                    ),
                     child: Container(
                       padding: const EdgeInsets.all(18),
                       decoration: BoxDecoration(
@@ -837,124 +988,6 @@ class _ApplicantDetailsScreenState extends State<ApplicantDetailsScreen> {
                                     ),
                                   ),
                                 ],
-                                const SizedBox(height: 14),
-                                InkWell(
-                                  borderRadius: BorderRadius.circular(12),
-                                  onTap: isBusy
-                                      ? null
-                                      : () {
-                                          setState(() {
-                                            _hasAgreedToShareDocuments =
-                                                !_hasAgreedToShareDocuments;
-                                          });
-                                        },
-                                  child: Row(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.center,
-                                    children: [
-                                      Theme(
-                                        data: Theme.of(context).copyWith(
-                                          checkboxTheme: CheckboxThemeData(
-                                            shape: RoundedRectangleBorder(
-                                              borderRadius:
-                                                  BorderRadius.circular(4),
-                                            ),
-                                            visualDensity:
-                                                VisualDensity.compact,
-                                            materialTapTargetSize:
-                                                MaterialTapTargetSize
-                                                    .shrinkWrap,
-                                          ),
-                                        ),
-                                        child: Checkbox(
-                                          value: _hasAgreedToShareDocuments,
-                                          onChanged: isBusy
-                                              ? null
-                                              : (value) {
-                                                  setState(() {
-                                                    _hasAgreedToShareDocuments =
-                                                        value ?? false;
-                                                  });
-                                                },
-                                        ),
-                                      ),
-                                      const SizedBox(width: 4),
-                                      Expanded(
-                                        child: Wrap(
-                                          crossAxisAlignment:
-                                              WrapCrossAlignment.center,
-                                          children: [
-                                            const Text(
-                                              'I agree to ',
-                                              style: TextStyle(
-                                                color:
-                                                    AppTheme.primaryTextColor,
-                                                fontSize: 13,
-                                                height: 1.4,
-                                              ),
-                                            ),
-                                            GestureDetector(
-                                              onTap: widget.openTermsUrl,
-                                              child: const Text(
-                                                'terms and conditions',
-                                                style: TextStyle(
-                                                  color: AppTheme.seedColor,
-                                                  fontSize: 13,
-                                                  height: 1.4,
-                                                  fontWeight: FontWeight.w700,
-                                                ),
-                                              ),
-                                            ),
-                                          ],
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                                if (_errorMessage != null) ...[
-                                  const SizedBox(height: 10),
-                                  Text(
-                                    _errorMessage!,
-                                    style: const TextStyle(
-                                      color: Colors.redAccent,
-                                      fontSize: 13,
-                                    ),
-                                  ),
-                                ],
-                                const SizedBox(height: 14),
-                                SizedBox(
-                                  width: double.infinity,
-                                  height: 48,
-                                  child: ElevatedButton(
-                                    onPressed: isBusy ? null : _handleSubmit,
-                                    style: ElevatedButton.styleFrom(
-                                      backgroundColor: AppTheme.seedColor,
-                                      foregroundColor: Colors.white,
-                                      shape: RoundedRectangleBorder(
-                                        borderRadius: BorderRadius.circular(16),
-                                      ),
-                                    ),
-                                    child: _isLoading
-                                        ? const SizedBox(
-                                            width: 20,
-                                            height: 20,
-                                            child: CircularProgressIndicator(
-                                              strokeWidth: 2.4,
-                                              valueColor:
-                                                  AlwaysStoppedAnimation<Color>(
-                                                    Colors.white,
-                                                  ),
-                                            ),
-                                          )
-                                        : const Text(
-                                            'Book Service',
-                                            style: TextStyle(
-                                              fontSize: 15,
-                                              fontWeight: FontWeight.w700,
-                                            ),
-                                          ),
-                                  ),
-                                ),
                               ],
                             ),
                     ),
