@@ -8,12 +8,11 @@ class AppConstants {
   static const String razorpayCreateOrder = "create-razorpay-order";
   static const String razorpayVerifyOrder = "verify-razorpay-payment";
   static const String supportEmail = "support@devhoppers.com";
-  static const String supportPhone = "+91 9816462737";
-  static const String supportWhatsAppUrl = "https://wa.me/919816462737";
+  static const String supportPhone = "+91 9102737757";
+  static const String supportWhatsAppUrl = "https://wa.me/919102737757";
   static const String supportHours = "Monday to Friday, 10:00 AM to 6:00 PM";
   static const String policyUrl = "https://devhopperspolicy.blogspot.com/2026/04/privacy-policy-for-doorsy.html";
   static const String termsUrl = "https://devhopperspolicy.blogspot.com/2026/04/terms-conditions-for-doorsy.html";
   static const String refundPolicyUrl = "https://devhopperspolicy.blogspot.com/2026/04/refunds-cancellations-policy-effective.html?m=1";
-  static const String playStoreUrl =
-      "https://play.google.com/store/apps/details?id=com.devhoppers.doorsy";
+  static const String playStoreUrl = "https://play.google.com/store/apps/details?id=com.devhoppers.doorsy";
 }

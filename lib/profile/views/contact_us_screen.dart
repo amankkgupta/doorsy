@@ -50,9 +50,7 @@ class ContactUsScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: const Color(0xFFF3FAFD),
-      appBar: AppBar(
-        title: const Text('Contact Us'),
-      ),
+      appBar: AppBar(title: const Text('Contact Us')),
       body: SafeArea(
         child: SingleChildScrollView(
           padding: const EdgeInsets.all(18),
@@ -96,12 +94,12 @@ class ContactUsScreen extends StatelessWidget {
                   icon: Icons.mail_outline_rounded,
                   onTap: () => _openEmail(context),
                 ),
-                // const SizedBox(height: 12),
-                // _ContactActionTile(
-                //   title: 'Connect on WhatsApp',
-                //   icon: Icons.support_agent_rounded,
-                //   onTap: () => _openWhatsApp(context),
-                // ),
+                const SizedBox(height: 12),
+                _ContactActionTile(
+                  title: 'Connect on WhatsApp',
+                  icon: Icons.support_agent_rounded,
+                  onTap: () => _openWhatsApp(context),
+                ),
               ],
             ),
           ),
@@ -141,11 +139,7 @@ class _ContactActionTile extends StatelessWidget {
           child: Row(
             children: [
               const SizedBox(width: 4),
-              Icon(
-                icon,
-                color: AppTheme.primaryTextColor,
-                size: 24,
-              ),
+              Icon(icon, color: AppTheme.primaryTextColor, size: 24),
               const SizedBox(width: 16),
               Expanded(
                 child: Text(

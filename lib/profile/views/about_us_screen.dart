@@ -30,9 +30,7 @@ class AboutUsScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: const Color(0xFFF3FAFD),
-      appBar: AppBar(
-        title: const Text('About Us'),
-      ),
+      appBar: AppBar(title: const Text('About Us')),
       body: SafeArea(
         child: SingleChildScrollView(
           padding: const EdgeInsets.all(16),
@@ -63,7 +61,7 @@ class AboutUsScreen extends StatelessWidget {
                 ),
                 const SizedBox(height: 10),
                 const Text(
-                  'Doorsy helps users apply for services, track orders, resolve issues, and stay updated at one place. We focus on making service applications easier with guided flows, secure document handling, timely support, and clear status tracking throughout the process.',
+                  'Doorsy helps users book services, track orders, resolve issues, and stay updated in one place. We focus on making service booking easier with guided flows, secure document handling, timely support, and clear status tracking throughout the process.',
                   style: TextStyle(
                     color: AppTheme.secondaryTextColor,
                     fontSize: 15,
@@ -80,13 +78,16 @@ class AboutUsScreen extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(height: 14),
-                const _InfoRow(label: 'Email', value: AppConstants.supportEmail),
-                // const SizedBox(height: 10),
-                // _ContactActionTile(
-                //   title: 'Connect on WhatsApp',
-                //   icon: Icons.support_agent_rounded,
-                //   onTap: () => _openWhatsApp(context),
-                // ),
+                const _InfoRow(
+                  label: 'Email',
+                  value: AppConstants.supportEmail,
+                ),
+                const SizedBox(height: 10),
+                _ContactActionTile(
+                  title: 'Connect on WhatsApp',
+                  icon: Icons.support_agent_rounded,
+                  onTap: () => _openWhatsApp(context),
+                ),
                 const SizedBox(height: 10),
                 const _InfoRow(
                   label: 'Support Hours',
@@ -131,11 +132,7 @@ class _ContactActionTile extends StatelessWidget {
           child: Row(
             children: [
               const SizedBox(width: 4),
-              Icon(
-                icon,
-                color: AppTheme.primaryTextColor,
-                size: 24,
-              ),
+              Icon(icon, color: AppTheme.primaryTextColor, size: 24),
               const SizedBox(width: 16),
               Expanded(
                 child: Text(
@@ -162,10 +159,7 @@ class _ContactActionTile extends StatelessWidget {
 }
 
 class _InfoRow extends StatelessWidget {
-  const _InfoRow({
-    required this.label,
-    required this.value,
-  });
+  const _InfoRow({required this.label, required this.value});
 
   final String label;
   final String value;

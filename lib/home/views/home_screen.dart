@@ -10,8 +10,10 @@ import 'package:doorsy/app_logger.dart';
 import 'package:doorsy/app_theme.dart';
 import 'package:doorsy/auth/viewmodels/auth_view_model.dart';
 import 'package:doorsy/payments/payment_gateway_config.dart';
+import 'package:doorsy/payments/payment_flow_coordinator.dart';
 import 'package:doorsy/profile/views/documents_screen.dart';
 import 'package:doorsy/profile/views/profile_tab.dart';
+import 'package:doorsy/product/views/payment_page.dart';
 import 'package:doorsy/update/app_update_info.dart';
 import 'package:doorsy/update/app_update_service.dart';
 
@@ -152,10 +154,7 @@ class _HomeScreenState extends State<HomeScreen> {
         ];
 
         return Scaffold(
-          body: IndexedStack(
-            index: viewModel.currentIndex,
-            children: pages,
-          ),
+          body: IndexedStack(index: viewModel.currentIndex, children: pages),
           bottomNavigationBar: NavigationBar(
             height: 76,
             selectedIndex: viewModel.currentIndex,
@@ -252,7 +251,8 @@ class _HomeTabState extends State<HomeTab> {
   Widget build(BuildContext context) {
     final authViewModel = context.watch<AuthViewModel>();
     final userId = authViewModel.user?.id;
-    final avatarUrl = authViewModel.user?.userMetadata?['avatar_url']?.toString();
+    final avatarUrl = authViewModel.user?.userMetadata?['avatar_url']
+        ?.toString();
     final viewModel = widget.viewModel;
     const sectionSpacing = 10.0;
     const sectionTitleSpacing = 10.0;
@@ -277,9 +277,9 @@ class _HomeTabState extends State<HomeTab> {
                 Material(
                   color: Colors.transparent,
                   child: InkWell(
-                    onTap: () => context.read<HomeViewModel>().updateCurrentIndex(
-                      HomeViewModel.profileTabIndex,
-                    ),
+                    onTap: () => context
+                        .read<HomeViewModel>()
+                        .updateCurrentIndex(HomeViewModel.profileTabIndex),
                     borderRadius: BorderRadius.circular(24),
                     child: Container(
                       width: 44,
@@ -316,9 +316,9 @@ class _HomeTabState extends State<HomeTab> {
                 SizedBox(
                   height: 42,
                   child: ElevatedButton(
-                    onPressed: () => context.read<HomeViewModel>().updateCurrentIndex(
-                      HomeViewModel.profileTabIndex,
-                    ),
+                    onPressed: () => context
+                        .read<HomeViewModel>()
+                        .updateCurrentIndex(HomeViewModel.profileTabIndex),
                     style: ElevatedButton.styleFrom(
                       backgroundColor: AppTheme.seedColor,
                       foregroundColor: Colors.white,
@@ -340,7 +340,7 @@ class _HomeTabState extends State<HomeTab> {
             ],
           ),
           const SizedBox(height: 16),
-          if(viewModel.banners.isNotEmpty) ...[
+          if (viewModel.banners.isNotEmpty) ...[
             _HomeBannerCarousel(
               key: ValueKey(
                 viewModel.banners
@@ -404,7 +404,8 @@ class _HomeTabState extends State<HomeTab> {
                 padding: EdgeInsets.symmetric(vertical: sectionSpacing / 2),
                 child: Center(child: CircularProgressIndicator()),
               )
-            else if (viewModel.newsError != null && viewModel.latestNews.isEmpty)
+            else if (viewModel.newsError != null &&
+                viewModel.latestNews.isEmpty)
               Padding(
                 padding: const EdgeInsets.only(bottom: sectionSpacing),
                 child: Text(
@@ -438,10 +439,7 @@ class _HomeTabState extends State<HomeTab> {
                     if (uri == null) {
                       return;
                     }
-                    await launchUrl(
-                      uri,
-                      mode: LaunchMode.externalApplication,
-                    );
+                    await launchUrl(uri, mode: LaunchMode.externalApplication);
                   },
                 ),
               ),
@@ -456,7 +454,9 @@ class _HomeTabState extends State<HomeTab> {
               ),
             ),
             const SizedBox(height: sectionTitleSpacing),
-            ...viewModel.services.map((service) => ServiceTile(service: service)),
+            ...viewModel.services.map(
+              (service) => ServiceTile(service: service),
+            ),
           ],
         ],
       ),
@@ -465,10 +465,7 @@ class _HomeTabState extends State<HomeTab> {
 }
 
 class _HomeBannerCarousel extends StatefulWidget {
-  const _HomeBannerCarousel({
-    super.key,
-    required this.banners,
-  });
+  const _HomeBannerCarousel({super.key, required this.banners});
 
   final List<BannerItem> banners;
 
@@ -765,10 +762,7 @@ class _HomeSectionHeader extends StatelessWidget {
           ),
           child: Text(
             actionLabel,
-            style: const TextStyle(
-              fontSize: 14,
-              fontWeight: FontWeight.w700,
-            ),
+            style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
           ),
         ),
       ],
@@ -777,10 +771,7 @@ class _HomeSectionHeader extends StatelessWidget {
 }
 
 class _HomeNewsTile extends StatelessWidget {
-  const _HomeNewsTile({
-    required this.item,
-    required this.onTap,
-  });
+  const _HomeNewsTile({required this.item, required this.onTap});
 
   final NewsItem item;
   final VoidCallback onTap;
@@ -994,10 +985,8 @@ class InfoTab extends StatelessWidget {
                   width: double.infinity,
                   height: 52,
                   child: ElevatedButton(
-                    onPressed: () => Navigator.pushNamed(
-                      context,
-                      AppRoutes.profile,
-                    ),
+                    onPressed: () =>
+                        Navigator.pushNamed(context, AppRoutes.profile),
                     style: ElevatedButton.styleFrom(
                       backgroundColor: AppTheme.seedColor,
                       foregroundColor: Colors.white,
@@ -1038,9 +1027,255 @@ class _SupportTabState extends State<SupportTab> {
   bool _hasAutoLoaded = false;
   bool _isLoading = false;
   Object? _error;
+  final ValueNotifier<bool> _requirementPaymentFlowLoading =
+      ValueNotifier<bool>(false);
+  _PendingRequirementPaymentPayload? _pendingRequirementPayment;
+  late final PaymentFlowCoordinator<_PendingRequirementPaymentPayload>
+  _paymentFlowCoordinator =
+      PaymentFlowCoordinator<_PendingRequirementPaymentPayload>(
+        paymentFlowLoading: _requirementPaymentFlowLoading,
+        pendingGetter: () => _pendingRequirementPayment,
+        pendingSetter: (pending) => _pendingRequirementPayment = pending,
+        gatewayOrderIdResolver: (pending) => pending.gatewayOrderId,
+        onPaymentConfirmed: (pending, transactionId) {
+          return _markRequirementPaid(pending, transactionId);
+        },
+        showStatusDialog:
+            ({required title, required message, required isSuccess}) =>
+                _showRequirementPaymentStatusDialog(
+                  title: title,
+                  message: message,
+                  isSuccess: isSuccess,
+                ),
+        startFailureLogLabel: 'Requirement payment start failed',
+        razorpayVerificationFailureLogLabel:
+            'Requirement Razorpay verification failed',
+        externalWalletLogLabel: 'Requirement Razorpay external wallet selected',
+        successTitle: 'Payment Successful',
+        successMessage: 'Your payment has been recorded successfully.',
+      );
+
+  Future<_RequirementPaymentContext> _fetchRequirementPaymentContext(
+    String orderId,
+  ) async {
+    final client = Supabase.instance.client;
+
+    final orderResponse = await client
+        .from('orders')
+        .select(
+          'order_id, product_id, product_name, applicant_name, phone, is_others, support_phone',
+        )
+        .eq('order_id', orderId)
+        .single();
+    final order = Map<String, dynamic>.from(orderResponse);
+
+    final productId = (order['product_id'] ?? '').toString();
+    if (productId.isEmpty) {
+      throw Exception('Product not found for this order.');
+    }
+
+    final productResponse = await client
+        .from('products')
+        .select('product_id, product_name, product_name_hindi, amount')
+        .eq('product_id', productId)
+        .single();
+    final product = Map<String, dynamic>.from(productResponse);
+
+    final amountValue = product['amount'];
+    final amount = num.tryParse(amountValue?.toString().trim() ?? '') ?? 0;
+    final title =
+        (product['product_name'] ?? order['product_name'] ?? 'Service')
+            .toString();
+    final description = (product['product_name_hindi'] ?? '').toString().trim();
+
+    return _RequirementPaymentContext(
+      service: ServiceItem(
+        productId: productId,
+        title: title,
+        description: description,
+        icon: Icons.payments_outlined,
+        colors: const [AppTheme.seedColor, AppTheme.splashLight],
+      ),
+      applicantName: (order['applicant_name'] ?? '').toString(),
+      phone: (order['phone'] ?? '').toString(),
+      isMine: !(order['is_others'] == true),
+      supportPhone: (order['support_phone'] ?? '').toString().trim().isEmpty
+          ? null
+          : (order['support_phone'] ?? '').toString(),
+      totalChargeValue: amount,
+      totalChargeText: _formatRequirementAmount(amountValue),
+    );
+  }
+
+  String _formatRequirementAmount(dynamic value) {
+    final text = value?.toString().trim();
+    if (text == null || text.isEmpty) {
+      return '--';
+    }
+
+    final number = num.tryParse(text);
+    if (number == null) {
+      return text;
+    }
+
+    if (number <= 0) {
+      return 'Free';
+    }
+
+    if (number == number.roundToDouble()) {
+      return '\u20b9${number.toInt()}';
+    }
+
+    return '\u20b9${number.toStringAsFixed(2)}';
+  }
+
+  Future<void> _markRequirementPaid(
+    _PendingRequirementPaymentPayload pendingPayment,
+    String transactionId,
+  ) async {
+    final client = Supabase.instance.client;
+
+    await client
+        .from('orders')
+        .update({'fee': pendingPayment.fee, 'transaction_id': transactionId})
+        .eq('order_id', pendingPayment.orderId);
+
+    await client
+        .from('requirements')
+        .update({'is_fixed': true})
+        .eq('requirement_id', pendingPayment.requirementId);
+  }
+
+  Future<void> _showRequirementPaymentStatusDialog({
+    required String title,
+    required String message,
+    required bool isSuccess,
+  }) async {
+    if (!mounted) {
+      return;
+    }
+
+    await showDialog<void>(
+      context: context,
+      barrierDismissible: !isSuccess,
+      builder: (dialogContext) {
+        return Dialog(
+          insetPadding: const EdgeInsets.symmetric(horizontal: 24),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(28),
+          ),
+          child: Padding(
+            padding: const EdgeInsets.all(22),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  width: 72,
+                  height: 72,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    gradient: LinearGradient(
+                      colors: isSuccess
+                          ? const [Color(0xFF239D55), Color(0xFF53C87B)]
+                          : const [Color(0xFFD24B4B), Color(0xFFE88888)],
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                    ),
+                  ),
+                  child: Icon(
+                    isSuccess ? Icons.check_rounded : Icons.close_rounded,
+                    color: Colors.white,
+                    size: 40,
+                  ),
+                ),
+                const SizedBox(height: 18),
+                Text(
+                  title,
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(
+                    color: AppTheme.primaryTextColor,
+                    fontSize: 22,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  message,
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(
+                    color: AppTheme.secondaryTextColor,
+                    fontSize: 14,
+                    height: 1.5,
+                  ),
+                ),
+                const SizedBox(height: 22),
+                SizedBox(
+                  width: double.infinity,
+                  height: 48,
+                  child: ElevatedButton(
+                    onPressed: () {
+                      Navigator.of(dialogContext).pop();
+                      if (isSuccess) {
+                        context.read<HomeViewModel>().requestOrdersRefresh();
+                        Navigator.of(context).pop(true);
+                      }
+                    },
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: AppTheme.seedColor,
+                      foregroundColor: Colors.white,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(16),
+                      ),
+                    ),
+                    child: Text(
+                      isSuccess ? 'Done' : 'Close',
+                      style: const TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  Future<void> _startRequirementPaidCheckout({
+    required String orderId,
+    required String userId,
+    required String applicantName,
+    required String phone,
+    required bool isMine,
+    required String? supportPhone,
+    required num payableAmount,
+    required List<Object?> selectedDocumentIds,
+  }) async {
+    final pendingPayment = _pendingRequirementPayment;
+    if (pendingPayment == null) {
+      throw Exception('Payment context is missing.');
+    }
+
+    await _paymentFlowCoordinator.startCheckout(
+      userId: userId,
+      applicantName: applicantName,
+      phone: phone,
+      payableAmount: payableAmount,
+      customerEmail: Supabase.instance.client.auth.currentUser?.email,
+      createPendingPayment: (gatewayOrderId) {
+        return pendingPayment.copyWith(
+          fee: payableAmount,
+          gatewayOrderId: gatewayOrderId,
+        );
+      },
+    );
+  }
 
   Future<List<Map<String, dynamic>>> _fetchRequirements(String userId) async {
-      final response = await Supabase.instance.client
+    final response = await Supabase.instance.client
         .from('requirements')
         .select('''
           requirement_id,
@@ -1147,8 +1382,8 @@ class _SupportTabState extends State<SupportTab> {
     final client = Supabase.instance.client;
     final requirementId = requirement['requirement_id'];
     final orderId = (requirement['order_id'] ?? '').toString();
-    final requirementName =
-        (requirement['requirement_name'] ?? 'Requirement').toString();
+    final requirementName = (requirement['requirement_name'] ?? 'Requirement')
+        .toString();
     final userId = client.auth.currentUser?.id;
     final trimmedValue = textValue.trim();
 
@@ -1197,15 +1432,102 @@ class _SupportTabState extends State<SupportTab> {
     BuildContext context,
     Map<String, dynamic> requirement,
   ) async {
-    final requirementName =
-        (requirement['requirement_name'] ?? 'Requirement').toString();
+    final requirementName = (requirement['requirement_name'] ?? 'Requirement')
+        .toString();
     final requirementDescription =
         (requirement['requirement_desc'] ??
                 'Provide the requested document to continue.')
             .toString();
-    final requirementType =
-        (requirement['requirement_type'] ?? 'file').toString().trim().toLowerCase();
+    final requirementType = (requirement['requirement_type'] ?? 'file')
+        .toString()
+        .trim()
+        .toLowerCase();
     final parentContext = context;
+
+    if (requirementType == 'pay') {
+      final orderId = (requirement['order_id'] ?? '').toString();
+      if (orderId.isEmpty) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('Unable to start payment for this requirement.'),
+            ),
+          );
+        }
+        return;
+      }
+
+      if (!PaymentGatewayConfig.hasConfiguredGateway) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('Payment gateway is not configured right now.'),
+            ),
+          );
+        }
+        return;
+      }
+
+      try {
+        final paymentContext = await _fetchRequirementPaymentContext(orderId);
+        if (!mounted || !parentContext.mounted) {
+          return;
+        }
+
+        _pendingRequirementPayment = _PendingRequirementPaymentPayload(
+          requirementId: requirement['requirement_id'],
+          orderId: orderId,
+          fee: paymentContext.totalChargeValue,
+        );
+        _paymentFlowCoordinator.configureCallbacks();
+
+        final didPay = await Navigator.of(parentContext).push<bool>(
+          MaterialPageRoute(
+            builder: (_) => PaymentSummaryScreen(
+              orderId: orderId,
+              service: paymentContext.service,
+              applicantName: paymentContext.applicantName,
+              phone: paymentContext.phone,
+              isMine: paymentContext.isMine,
+              supportPhone: paymentContext.supportPhone,
+              totalChargeText: paymentContext.totalChargeText,
+              totalChargeValue: paymentContext.totalChargeValue,
+              selectedDocumentIds: const [],
+              paymentFlowLoading: _requirementPaymentFlowLoading,
+              startPaidCheckout: _startRequirementPaidCheckout,
+            ),
+          ),
+        );
+
+        if (!mounted || didPay != true) {
+          return;
+        }
+
+        setState(() {
+          _requirements = _requirements
+              .where(
+                (item) =>
+                    item['requirement_id'] != requirement['requirement_id'],
+              )
+              .toList(growable: false);
+        });
+      } catch (error) {
+        AppLogger.log('Requirement payment flow failed: $error');
+        if (mounted && parentContext.mounted) {
+          ScaffoldMessenger.of(parentContext).showSnackBar(
+            const SnackBar(
+              content: Text('Unable to load payment details right now.'),
+            ),
+          );
+        }
+      } finally {
+        _pendingRequirementPayment = null;
+        _requirementPaymentFlowLoading.value = false;
+        _paymentFlowCoordinator.clearCallbacks();
+      }
+      return;
+    }
+
     Map<String, dynamic>? selectedDocument;
     final textController = TextEditingController();
     bool isSubmitting = false;
@@ -1219,18 +1541,18 @@ class _SupportTabState extends State<SupportTab> {
         return StatefulBuilder(
           builder: (context, setDialogState) {
             Future<void> handleSelectDocument() async {
-              final selectedDocuments =
-                  await Navigator.of(context).push<List<Map<String, dynamic>>>(
-                MaterialPageRoute(
-                  builder: (_) => DocumentsScreen(
-                    selectionMode: true,
-                    singleSelection: true,
-                    initialSelectedDocumentIds: selectedDocument == null
-                        ? const []
-                        : [selectedDocument!['id']],
-                  ),
-                ),
-              );
+              final selectedDocuments = await Navigator.of(context)
+                  .push<List<Map<String, dynamic>>>(
+                    MaterialPageRoute(
+                      builder: (_) => DocumentsScreen(
+                        selectionMode: true,
+                        singleSelection: true,
+                        initialSelectedDocumentIds: selectedDocument == null
+                            ? const []
+                            : [selectedDocument!['id']],
+                      ),
+                    ),
+                  );
 
               if (selectedDocuments == null || selectedDocuments.isEmpty) {
                 return;
@@ -1282,13 +1604,14 @@ class _SupportTabState extends State<SupportTab> {
               } catch (error) {
                 setDialogState(() {
                   isSubmitting = false;
-                  errorMessage = 'Unable to submit right now. Please try again.';
+                  errorMessage =
+                      'Unable to submit right now. Please try again.';
                 });
               }
             }
 
-            final selectedName =
-                (selectedDocument?['name'] ?? 'Document').toString();
+            final selectedName = (selectedDocument?['name'] ?? 'Document')
+                .toString();
 
             return AlertDialog(
               insetPadding: const EdgeInsets.symmetric(
@@ -1370,9 +1693,7 @@ class _SupportTabState extends State<SupportTab> {
                           decoration: BoxDecoration(
                             color: const Color(0xFFF6FBFD),
                             borderRadius: BorderRadius.circular(16),
-                            border: Border.all(
-                              color: const Color(0xFFDCEBF1),
-                            ),
+                            border: Border.all(color: const Color(0xFFDCEBF1)),
                           ),
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
@@ -1421,9 +1742,7 @@ class _SupportTabState extends State<SupportTab> {
                                 : () => Navigator.of(dialogContext).pop(),
                             style: OutlinedButton.styleFrom(
                               foregroundColor: AppTheme.secondaryTextColor,
-                              side: const BorderSide(
-                                color: Color(0xFFDCEBF1),
-                              ),
+                              side: const BorderSide(color: Color(0xFFDCEBF1)),
                               padding: const EdgeInsets.symmetric(vertical: 14),
                               shape: RoundedRectangleBorder(
                                 borderRadius: BorderRadius.circular(16),
@@ -1482,9 +1801,7 @@ class _SupportTabState extends State<SupportTab> {
 
     if (didSubmit && mounted && parentContext.mounted) {
       ScaffoldMessenger.of(parentContext).showSnackBar(
-        SnackBar(
-          content: Text('$requirementName submitted successfully.'),
-        ),
+        SnackBar(content: Text('$requirementName submitted successfully.')),
       );
     }
 
@@ -1554,7 +1871,9 @@ class _SupportTabState extends State<SupportTab> {
                     ),
                   ),
                   IconButton(
-                    onPressed: _isLoading ? null : () => _loadRequirements(userId),
+                    onPressed: _isLoading
+                        ? null
+                        : () => _loadRequirements(userId),
                     icon: const Icon(
                       Icons.refresh_rounded,
                       color: AppTheme.seedColor,
@@ -1577,10 +1896,8 @@ class _SupportTabState extends State<SupportTab> {
                         final requirement = _requirements[index];
                         return _RequirementTile(
                           requirement: requirement,
-                          onAction: () => _handleRequirementAction(
-                            context,
-                            requirement,
-                          ),
+                          onAction: () =>
+                              _handleRequirementAction(context, requirement),
                         );
                       },
                     ),
@@ -1590,13 +1907,65 @@ class _SupportTabState extends State<SupportTab> {
       ),
     );
   }
+
+  @override
+  void dispose() {
+    _paymentFlowCoordinator.clearCallbacks();
+    _requirementPaymentFlowLoading.dispose();
+    super.dispose();
+  }
+}
+
+class _RequirementPaymentContext {
+  const _RequirementPaymentContext({
+    required this.service,
+    required this.applicantName,
+    required this.phone,
+    required this.isMine,
+    required this.supportPhone,
+    required this.totalChargeText,
+    required this.totalChargeValue,
+  });
+
+  final ServiceItem service;
+  final String applicantName;
+  final String phone;
+  final bool isMine;
+  final String? supportPhone;
+  final String totalChargeText;
+  final num totalChargeValue;
+}
+
+class _PendingRequirementPaymentPayload {
+  const _PendingRequirementPaymentPayload({
+    required this.requirementId,
+    required this.orderId,
+    required this.fee,
+    this.gatewayOrderId,
+  });
+
+  final Object requirementId;
+  final String orderId;
+  final num fee;
+  final String? gatewayOrderId;
+
+  _PendingRequirementPaymentPayload copyWith({
+    Object? requirementId,
+    String? orderId,
+    num? fee,
+    String? gatewayOrderId,
+  }) {
+    return _PendingRequirementPaymentPayload(
+      requirementId: requirementId ?? this.requirementId,
+      orderId: orderId ?? this.orderId,
+      fee: fee ?? this.fee,
+      gatewayOrderId: gatewayOrderId ?? this.gatewayOrderId,
+    );
+  }
 }
 
 class _SupportStateView extends StatelessWidget {
-  const _SupportStateView({
-    required this.isLoading,
-    required this.hasError,
-  });
+  const _SupportStateView({required this.isLoading, required this.hasError});
 
   final bool isLoading;
   final bool hasError;
@@ -1613,10 +1982,7 @@ class _SupportStateView extends StatelessWidget {
           padding: EdgeInsets.all(24),
           child: Text(
             'Unable to load requirements right now.',
-            style: TextStyle(
-              color: AppTheme.secondaryTextColor,
-              fontSize: 15,
-            ),
+            style: TextStyle(color: AppTheme.secondaryTextColor, fontSize: 15),
             textAlign: TextAlign.center,
           ),
         ),
@@ -1628,10 +1994,7 @@ class _SupportStateView extends StatelessWidget {
         padding: EdgeInsets.all(24),
         child: Text(
           'No pending requirements at the moment.',
-          style: TextStyle(
-            color: AppTheme.secondaryTextColor,
-            fontSize: 15,
-          ),
+          style: TextStyle(color: AppTheme.secondaryTextColor, fontSize: 15),
           textAlign: TextAlign.center,
         ),
       ),
@@ -1640,10 +2003,7 @@ class _SupportStateView extends StatelessWidget {
 }
 
 class _RequirementTile extends StatelessWidget {
-  const _RequirementTile({
-    required this.requirement,
-    required this.onAction,
-  });
+  const _RequirementTile({required this.requirement, required this.onAction});
 
   final Map<String, dynamic> requirement;
   final VoidCallback onAction;
@@ -1651,18 +2011,24 @@ class _RequirementTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final order = requirement['orders'] as Map<String, dynamic>?;
-    final requirementName =
-        (requirement['requirement_name'] ?? 'Requirement').toString();
-    final productName =
-        (order?['product_name'] ?? 'Unknown Product').toString();
-    final applicantName =
-        (order?['applicant_name'] ?? 'Unknown Applicant').toString();
+    final requirementName = (requirement['requirement_name'] ?? 'Requirement')
+        .toString();
+    final productName = (order?['product_name'] ?? 'Unknown Product')
+        .toString();
+    final applicantName = (order?['applicant_name'] ?? 'Unknown Applicant')
+        .toString();
     final requirementDesc =
         (requirement['requirement_desc'] ?? 'No description available.')
             .toString();
-    final requirementType =
-        (requirement['requirement_type'] ?? 'file').toString().trim().toLowerCase();
-    final actionLabel = requirementType == 'text' ? 'Fix' : 'Add';
+    final requirementType = (requirement['requirement_type'] ?? 'file')
+        .toString()
+        .trim()
+        .toLowerCase();
+    final actionLabel = requirementType == 'text'
+        ? 'Fix'
+        : requirementType == 'pay'
+        ? 'Pay'
+        : 'Add';
 
     return Container(
       margin: const EdgeInsets.only(bottom: 14),
@@ -1809,9 +2175,7 @@ class _ChatTabState extends State<ChatTab> {
 
       final response = await Supabase.instance.client
           .from('chats')
-          .select(
-            'message_id, conversation_id, message, sender_id, created_at',
-          )
+          .select('message_id, conversation_id, message, sender_id, created_at')
           .eq('conversation_id', conversationId)
           .order('created_at', ascending: false)
           .range(from, to);
@@ -1849,11 +2213,7 @@ class _ChatTabState extends State<ChatTab> {
     try {
       final from = _messages.length;
       final to = from + _pageSize - 1;
-      final items = await _fetchMessages(
-        userId,
-        from: from,
-        to: to,
-      );
+      final items = await _fetchMessages(userId, from: from, to: to);
       if (!mounted) {
         return;
       }
@@ -2101,8 +2461,8 @@ class _ChatTabState extends State<ChatTab> {
 
     final isChatActive =
         homeViewModel.currentIndex == HomeViewModel.chatTabIndex;
-    final didJustOpenChat = isChatActive &&
-        _lastIndex != HomeViewModel.chatTabIndex;
+    final didJustOpenChat =
+        isChatActive && _lastIndex != HomeViewModel.chatTabIndex;
     final shouldLoad =
         isChatActive &&
         !_hasLoadedInSession &&
@@ -2146,7 +2506,9 @@ class _ChatTabState extends State<ChatTab> {
                     ),
                   ),
                   IconButton(
-                    onPressed: _isLoading ? null : () => _loadMessages(userId, reset: true),
+                    onPressed: _isLoading
+                        ? null
+                        : () => _loadMessages(userId, reset: true),
                     icon: const Icon(
                       Icons.refresh_rounded,
                       color: AppTheme.seedColor,
@@ -2193,7 +2555,7 @@ class _ChatTabState extends State<ChatTab> {
                   const SizedBox(width: 14),
                   const Expanded(
                     child: Text(
-                      'Cybercafe Specialist',
+                      'Customer support',
                       style: TextStyle(
                         color: AppTheme.primaryTextColor,
                         fontSize: 17,
@@ -2242,8 +2604,9 @@ class _ChatTabState extends State<ChatTab> {
                           );
                         }
 
-                        final messageIndex =
-                            _hasMoreMessages ? index - 1 : index;
+                        final messageIndex = _hasMoreMessages
+                            ? index - 1
+                            : index;
                         final message = _messages[messageIndex];
                         final isReceived =
                             (message['sender_id'] ?? '').toString() != userId;
@@ -2362,10 +2725,7 @@ class _ChatTabState extends State<ChatTab> {
 }
 
 class _ChatStateView extends StatelessWidget {
-  const _ChatStateView({
-    required this.isLoading,
-    required this.hasError,
-  });
+  const _ChatStateView({required this.isLoading, required this.hasError});
 
   final bool isLoading;
   final bool hasError;
@@ -2382,10 +2742,7 @@ class _ChatStateView extends StatelessWidget {
           padding: EdgeInsets.all(24),
           child: Text(
             'Unable to load chat right now.',
-            style: TextStyle(
-              color: AppTheme.secondaryTextColor,
-              fontSize: 15,
-            ),
+            style: TextStyle(color: AppTheme.secondaryTextColor, fontSize: 15),
             textAlign: TextAlign.center,
           ),
         ),
@@ -2397,10 +2754,7 @@ class _ChatStateView extends StatelessWidget {
         padding: EdgeInsets.all(24),
         child: Text(
           'No messages yet.',
-          style: TextStyle(
-            color: AppTheme.secondaryTextColor,
-            fontSize: 15,
-          ),
+          style: TextStyle(color: AppTheme.secondaryTextColor, fontSize: 15),
           textAlign: TextAlign.center,
         ),
       ),
@@ -2409,10 +2763,7 @@ class _ChatStateView extends StatelessWidget {
 }
 
 class _ChatBubble extends StatelessWidget {
-  const _ChatBubble({
-    required this.message,
-    required this.isReceived,
-  });
+  const _ChatBubble({required this.message, required this.isReceived});
 
   final String message;
   final bool isReceived;
@@ -2490,10 +2841,7 @@ class _OrdersTabState extends State<OrdersTab> {
     return List<Map<String, dynamic>>.from(response);
   }
 
-  Future<void> _loadOrders(
-    String userId, {
-    bool reset = false,
-  }) async {
+  Future<void> _loadOrders(String userId, {bool reset = false}) async {
     if ((_isInitialLoading || _isLoadingMore) && !reset) {
       return;
     }
@@ -2519,11 +2867,7 @@ class _OrdersTabState extends State<OrdersTab> {
     try {
       final from = _orders.length;
       final to = from + _pageSize - 1;
-      final items = await _fetchOrdersPage(
-        userId,
-        from: from,
-        to: to,
-      );
+      final items = await _fetchOrdersPage(userId, from: from, to: to);
 
       if (!mounted) {
         return;
@@ -2590,7 +2934,7 @@ class _OrdersTabState extends State<OrdersTab> {
       homeViewModel.clearOrdersRefreshAction();
       return const InfoTab(
         title: 'Orders',
-        subtitle: 'Sign in to view your applications and service orders.',
+        subtitle: 'Sign in to view your bookings and service orders.',
         icon: Icons.assignment_rounded,
       );
     }
@@ -2669,7 +3013,7 @@ class _OrdersTabState extends State<OrdersTab> {
                     child: Padding(
                       padding: EdgeInsets.all(24),
                       child: Text(
-                        'No orders yet. Your applications will appear here once created.',
+                        'No orders yet. Your bookings will appear here once created.',
                         style: TextStyle(
                           color: AppTheme.secondaryTextColor,
                           fontSize: 15,
@@ -2804,8 +3148,8 @@ class _OrderTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final productName = (order['product_name'] ?? 'Unknown Product').toString();
     final orderId = (order['order_id'] ?? '').toString();
-    final applicantName =
-        (order['applicant_name'] ?? 'Unknown Applicant').toString();
+    final applicantName = (order['applicant_name'] ?? 'Unknown Applicant')
+        .toString();
     final status = (order['status'] ?? 'Applied').toString();
     final createdAt = _formatDate(order['created_at']);
     final message = (order['message'] ?? 'No message available').toString();
@@ -2814,10 +3158,10 @@ class _OrderTile extends StatelessWidget {
     final openDetails = orderId.isEmpty
         ? null
         : () => Navigator.pushNamed(
-              context,
-              AppRoutes.orderDetails,
-              arguments: orderId,
-            );
+            context,
+            AppRoutes.orderDetails,
+            arguments: orderId,
+          );
 
     return Material(
       color: Colors.transparent,
@@ -2831,10 +3175,7 @@ class _OrderTile extends StatelessWidget {
             color: Colors.white,
             borderRadius: BorderRadius.circular(24),
             border: hasErrorMessage
-                ? Border.all(
-                    color: const Color(0xFFD24B4B),
-                    width: 1.4,
-                  )
+                ? Border.all(color: const Color(0xFFD24B4B), width: 1.4)
                 : null,
             boxShadow: const [
               BoxShadow(
@@ -2862,7 +3203,10 @@ class _OrderTile extends StatelessWidget {
                   ),
                   const SizedBox(width: 12),
                   Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 7,
+                    ),
                     decoration: BoxDecoration(
                       color: statusColor.withValues(alpha: 0.12),
                       borderRadius: BorderRadius.circular(999),

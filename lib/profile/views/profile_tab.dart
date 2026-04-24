@@ -1,10 +1,9 @@
 import 'package:flutter/material.dart';
-import 'package:provider/provider.dart';
 import 'package:doorsy/app_constants.dart';
-import 'package:doorsy/assets.dart';
 import 'package:doorsy/app_routes.dart';
 import 'package:doorsy/app_theme.dart';
 import 'package:doorsy/auth/viewmodels/auth_view_model.dart';
+import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 class ProfileTab extends StatelessWidget {
@@ -39,9 +38,7 @@ class ProfileTab extends StatelessWidget {
                       ),
                       authViewModel.isInitializing
                           ? const _ProfileLoadingState()
-                          : authViewModel.isLoggedIn
-                              ? _SignedInProfile(authViewModel: authViewModel)
-                              : _SignedOutProfile(authViewModel: authViewModel),
+                          : _SignedInProfile(authViewModel: authViewModel),
                     ],
                   ),
                 ),
@@ -61,7 +58,7 @@ class _ProfileLoadingState extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.all(22),
+      padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(32),
@@ -83,189 +80,27 @@ class _ProfileLoadingState extends StatelessWidget {
   }
 }
 
-class _SignedOutProfile extends StatelessWidget {
-  const _SignedOutProfile({required this.authViewModel});
-
-  final AuthViewModel authViewModel;
-
-  static const List<({String title, IconData icon, String url})> _profileItems =
-      _SignedInProfile._profileItems;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(22),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(32),
-        boxShadow: const [
-          BoxShadow(
-            color: Color(0x120B6E8A),
-            blurRadius: 24,
-            offset: Offset(0, 12),
-          ),
-        ],
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const Text(
-            'Sign in with Google to manage your profile, track orders, and continue applications.',
-            style: TextStyle(
-              color: AppTheme.secondaryTextColor,
-              fontSize: 15,
-              height: 1.5,
-            ),
-          ),
-          const SizedBox(height: 24),
-          DecoratedBox(
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(18),
-              boxShadow: const [
-                BoxShadow(
-                  color: Color(0x12000000),
-                  blurRadius: 12,
-                  offset: Offset(0, 4),
-                ),
-              ],
-            ),
-            child: SizedBox(
-              width: double.infinity,
-              height: 54,
-              child: OutlinedButton(
-                onPressed: !authViewModel.isLoading
-                    ? authViewModel.signInWithGoogle
-                    : null,
-                style: OutlinedButton.styleFrom(
-                  backgroundColor: Colors.white,
-                  foregroundColor: const Color(0xFF1F1F1F),
-                  side: const BorderSide(color: Color(0xFFDADCE0)),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(18),
-                  ),
-                ),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    if (authViewModel.isLoading)
-                      const SizedBox(
-                        width: 20,
-                        height: 20,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2.4,
-                          valueColor: AlwaysStoppedAnimation<Color>(
-                            Color(0xFF5F6368),
-                          ),
-                        ),
-                      )
-                    else
-                      ClipRRect(
-                        borderRadius: BorderRadius.circular(4),
-                        child: Image.asset(
-                          AppAssets.googleLogo,
-                          width: 22,
-                          height: 22,
-                          fit: BoxFit.contain,
-                        ),
-                      ),
-                    const SizedBox(width: 12),
-                    Text(
-                      authViewModel.isLoading
-                          ? 'Starting...'
-                          : 'Sign in with Google',
-                      style: const TextStyle(
-                        fontSize: 15,
-                        fontWeight: FontWeight.w600,
-                        color: Color(0xFF1F1F1F),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ),
-          const SizedBox(height: 12),
-          const Center(
-            child: Text(
-              'By continuing, you agree to our privacy policy and terms and conditions.',
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                color: AppTheme.secondaryTextColor,
-                fontSize: 13,
-                height: 1.5,
-              ),
-            ),
-          ),
-          const SizedBox(height: 20),
-          ..._profileItems.map(
-            (item) => Padding(
-              padding: const EdgeInsets.only(bottom: 12),
-              child: _ProfileMenuTile(
-                title: item.title,
-                icon: item.icon,
-                onTap: () => _SignedInProfile._openExternalUrl(item.url),
-              ),
-            ),
-          ),
-          Padding(
-            padding: const EdgeInsets.only(bottom: 12),
-            child: _ProfileMenuTile(
-              title: 'Contact Us',
-              icon: Icons.support_agent_rounded,
-              onTap: () => Navigator.pushNamed(
-                context,
-                AppRoutes.contactUs,
-              ),
-            ),
-          ),
-          Padding(
-            padding: const EdgeInsets.only(bottom: 12),
-            child: _ProfileMenuTile(
-              title: 'About Us',
-              icon: Icons.info_outline_rounded,
-              onTap: () => Navigator.pushNamed(
-                context,
-                AppRoutes.aboutUs,
-              ),
-            ),
-          ),
-          if (authViewModel.errorMessage != null) ...[
-            const SizedBox(height: 16),
-            Text(
-              authViewModel.errorMessage!,
-              style: const TextStyle(
-                color: Colors.redAccent,
-                fontSize: 13,
-              ),
-            ),
-          ],
-        ],
-      ),
-    );
-  }
-}
-
 class _SignedInProfile extends StatelessWidget {
   const _SignedInProfile({required this.authViewModel});
 
-  static const List<({String title, IconData icon, String url})> _profileItems = [
-    (
-      title: 'Privacy Policy',
-      icon: Icons.privacy_tip_outlined,
-      url: AppConstants.policyUrl,
-    ),
-    (
-      title: 'Terms & Conditions',
-      icon: Icons.gavel_outlined,
-      url: AppConstants.termsUrl,
-    ),
-    (
-      title: 'Refund & Cancellation',
-      icon: Icons.receipt_long_outlined,
-      url: AppConstants.refundPolicyUrl,
-    ),
-  ];
+  static const List<({String title, IconData icon, String url})> _profileItems =
+      [
+        (
+          title: 'Privacy Policy',
+          icon: Icons.privacy_tip_outlined,
+          url: AppConstants.policyUrl,
+        ),
+        (
+          title: 'Terms & Conditions',
+          icon: Icons.gavel_outlined,
+          url: AppConstants.termsUrl,
+        ),
+        (
+          title: 'Refund & Cancellation',
+          icon: Icons.receipt_long_outlined,
+          url: AppConstants.refundPolicyUrl,
+        ),
+      ];
 
   final AuthViewModel authViewModel;
 
@@ -299,8 +134,9 @@ class _SignedInProfile extends StatelessWidget {
               CircleAvatar(
                 radius: 30,
                 backgroundColor: const Color(0xFFD9F0F7),
-                backgroundImage:
-                    avatarUrl != null && avatarUrl.isNotEmpty ? NetworkImage(avatarUrl) : null,
+                backgroundImage: avatarUrl != null && avatarUrl.isNotEmpty
+                    ? NetworkImage(avatarUrl)
+                    : null,
                 child: avatarUrl == null || avatarUrl.isEmpty
                     ? const Icon(
                         Icons.person_rounded,
@@ -336,20 +172,37 @@ class _SignedInProfile extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 24),
-          Padding(
-            padding: const EdgeInsets.only(bottom: 12),
-            child: _ProfileMenuTile(
-              title: 'Secure Vault',
-              icon: Icons.lock_outline_rounded,
-              onTap: () => Navigator.pushNamed(
-                context,
-                AppRoutes.documents,
+          Row(
+            children: [
+              Expanded(
+                child: AspectRatio(
+                  aspectRatio: 1,
+                  child: _ProfileQuickTile(
+                    title: 'Invite friends',
+                    icon: Icons.card_giftcard_rounded,
+                    onTap: () =>
+                        Navigator.pushNamed(context, AppRoutes.referAndEarn),
+                  ),
+                ),
               ),
-            ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: AspectRatio(
+                  aspectRatio: 1,
+                  child: _ProfileQuickTile(
+                    title: 'Secure Vault',
+                    icon: Icons.lock_outline_rounded,
+                    onTap: () =>
+                        Navigator.pushNamed(context, AppRoutes.documents),
+                  ),
+                ),
+              ),
+            ],
           ),
+          const SizedBox(height: 14),
           ..._profileItems.map(
             (item) => Padding(
-              padding: const EdgeInsets.only(bottom: 12),
+              padding: const EdgeInsets.only(bottom: 10),
               child: _ProfileMenuTile(
                 title: item.title,
                 icon: item.icon,
@@ -358,25 +211,19 @@ class _SignedInProfile extends StatelessWidget {
             ),
           ),
           Padding(
-            padding: const EdgeInsets.only(bottom: 12),
+            padding: const EdgeInsets.only(bottom: 10),
             child: _ProfileMenuTile(
               title: 'Contact Us',
               icon: Icons.support_agent_rounded,
-              onTap: () => Navigator.pushNamed(
-                context,
-                AppRoutes.contactUs,
-              ),
+              onTap: () => Navigator.pushNamed(context, AppRoutes.contactUs),
             ),
           ),
           Padding(
-            padding: const EdgeInsets.only(bottom: 12),
+            padding: const EdgeInsets.only(bottom: 10),
             child: _ProfileMenuTile(
               title: 'About Us',
               icon: Icons.info_outline_rounded,
-              onTap: () => Navigator.pushNamed(
-                context,
-                AppRoutes.aboutUs,
-              ),
+              onTap: () => Navigator.pushNamed(context, AppRoutes.aboutUs),
             ),
           ),
           _ProfileMenuTile(
@@ -401,32 +248,18 @@ class _SignedInProfile extends StatelessWidget {
           Align(
             alignment: Alignment.center,
             child: TextButton(
-              onPressed: () => _openExternalUrl(
-                'mailto:${AppConstants.supportEmail}',
-              ),
+              onPressed: () =>
+                  _openExternalUrl('mailto:${AppConstants.supportEmail}'),
               style: TextButton.styleFrom(
                 padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
                 foregroundColor: AppTheme.secondaryTextColor,
               ),
               child: const Text(
                 'Request Account Deletion',
-                style: TextStyle(
-                  fontSize: 14,
-                  fontWeight: FontWeight.w600,
-                ),
+                style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
               ),
             ),
           ),
-          if (authViewModel.errorMessage != null) ...[
-            const SizedBox(height: 16),
-            Text(
-              authViewModel.errorMessage!,
-              style: const TextStyle(
-                color: Colors.redAccent,
-                fontSize: 13,
-              ),
-            ),
-          ],
         ],
       ),
     );
@@ -459,7 +292,9 @@ class _ProfileMenuTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = isDanger ? const Color(0xFFD24B4B) : AppTheme.primaryTextColor;
+    final color = isDanger
+        ? const Color(0xFFD24B4B)
+        : AppTheme.primaryTextColor;
 
     return Material(
       color: Colors.transparent,
@@ -468,8 +303,8 @@ class _ProfileMenuTile extends StatelessWidget {
         onTap: onTap,
         child: Container(
           width: double.infinity,
-          constraints: const BoxConstraints(minHeight: 72),
-          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 20),
+          constraints: const BoxConstraints(minHeight: 58),
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
           decoration: BoxDecoration(
             color: const Color(0xFFF8FBFD),
             borderRadius: BorderRadius.circular(22),
@@ -478,13 +313,13 @@ class _ProfileMenuTile extends StatelessWidget {
           child: Row(
             children: [
               Icon(icon, color: color, size: 24),
-              const SizedBox(width: 16),
+              const SizedBox(width: 14),
               Expanded(
                 child: Text(
                   title,
                   style: TextStyle(
                     color: color,
-                    fontSize: 16,
+                    fontSize: 15,
                     fontWeight: FontWeight.w600,
                   ),
                 ),
@@ -496,6 +331,53 @@ class _ProfileMenuTile extends StatelessWidget {
                         ? const Color(0xFFD24B4B)
                         : AppTheme.secondaryTextColor,
                   ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _ProfileQuickTile extends StatelessWidget {
+  const _ProfileQuickTile({
+    required this.title,
+    required this.icon,
+    this.onTap,
+  });
+
+  final String title;
+  final IconData icon;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(24),
+        onTap: onTap,
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 16),
+          decoration: BoxDecoration(
+            color: const Color(0xFFF8FBFD),
+            borderRadius: BorderRadius.circular(24),
+            border: Border.all(color: const Color(0xFFDCEBF1)),
+          ),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(icon, color: AppTheme.seedColor, size: 28),
+              const SizedBox(height: 10),
+              Text(
+                title,
+                textAlign: TextAlign.center,
+                style: const TextStyle(
+                  color: AppTheme.primaryTextColor,
+                  fontSize: 14,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
             ],
           ),
         ),

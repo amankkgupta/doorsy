@@ -121,13 +121,7 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
       final result = await FilePicker.platform.pickFiles(
         type: FileType.custom,
         withData: true,
-        allowedExtensions: const [
-          'pdf',
-          'jpg',
-          'jpeg',
-          'png',
-          'webp',
-        ],
+        allowedExtensions: const ['pdf', 'jpg', 'jpeg', 'png', 'webp'],
       );
 
       if (result == null || result.files.isEmpty) {
@@ -178,8 +172,10 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
   }
 
   String _buildStoragePath(String userId, String fileName) {
-    final sanitizedFileName =
-        fileName.replaceAll(RegExp(r'[^A-Za-z0-9._-]'), '_');
+    final sanitizedFileName = fileName.replaceAll(
+      RegExp(r'[^A-Za-z0-9._-]'),
+      '_',
+    );
     return '$userId/vault/${DateTime.now().millisecondsSinceEpoch}_$sanitizedFileName';
   }
 
@@ -255,7 +251,10 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
 
                 if (isFileUpload && selectedFile != null) {
                   final fileBytes = await _readFileBytes(selectedFile!);
-                  final storagePath = _buildStoragePath(userId, selectedFile!.name);
+                  final storagePath = _buildStoragePath(
+                    userId,
+                    selectedFile!.name,
+                  );
 
                   await Supabase.instance.client.storage
                       .from(_documentsBucket)
@@ -263,7 +262,9 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
                         storagePath,
                         fileBytes,
                         fileOptions: FileOptions(
-                          contentType: _contentTypeForFileName(selectedFile!.name),
+                          contentType: _contentTypeForFileName(
+                            selectedFile!.name,
+                          ),
                         ),
                       );
 
@@ -364,9 +365,7 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
                                 },
                           style: OutlinedButton.styleFrom(
                             foregroundColor: AppTheme.seedColor,
-                            side: const BorderSide(
-                              color: AppTheme.seedColor,
-                            ),
+                            side: const BorderSide(color: AppTheme.seedColor),
                             padding: const EdgeInsets.symmetric(vertical: 14),
                             shape: RoundedRectangleBorder(
                               borderRadius: BorderRadius.circular(16),
@@ -392,9 +391,7 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
                           decoration: BoxDecoration(
                             color: const Color(0xFFEAF5F9),
                             borderRadius: BorderRadius.circular(14),
-                            border: Border.all(
-                              color: const Color(0xFFC9E1E9),
-                            ),
+                            border: Border.all(color: const Color(0xFFC9E1E9)),
                           ),
                           child: Text(
                             selectedFile!.name,
@@ -485,9 +482,7 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
     }
 
     ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('Vault item added successfully.'),
-      ),
+      const SnackBar(content: Text('Vault item added successfully.')),
     );
   }
 
@@ -506,7 +501,7 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
           ),
           title: const Text('Delete document?'),
           content: const Text(
-            'If you delete this document, you may need to upload it again while applying for other schemes. Keep it saved if you want to avoid extra hassle during application filling.',
+            'If you delete this document, you may need to upload it again while booking other services. Keep it saved if you want to avoid extra hassle next time.',
             style: TextStyle(
               color: AppTheme.secondaryTextColor,
               fontSize: 14,
@@ -635,7 +630,9 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
         title: const Text('Secure Vault'),
         actions: [
           IconButton(
-            onPressed: _isLoading ? null : () => _loadDocuments(forceRefresh: true),
+            onPressed: _isLoading
+                ? null
+                : () => _loadDocuments(forceRefresh: true),
             icon: const Icon(Icons.refresh_rounded),
             tooltip: 'Refresh vault',
           ),
@@ -701,8 +698,9 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
                 width: double.infinity,
                 height: 52,
                 child: ElevatedButton(
-                  onPressed:
-                      _selectedDocumentIds.isEmpty ? null : _submitSelection,
+                  onPressed: _selectedDocumentIds.isEmpty
+                      ? null
+                      : _submitSelection,
                   style: ElevatedButton.styleFrom(
                     backgroundColor: AppTheme.seedColor,
                     foregroundColor: Colors.white,
@@ -714,8 +712,8 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
                     widget.singleSelection
                         ? 'Select'
                         : _selectedDocumentIds.isEmpty
-                            ? 'Select'
-                            : 'Select (${_selectedDocumentIds.length})',
+                        ? 'Select'
+                        : 'Select (${_selectedDocumentIds.length})',
                     style: const TextStyle(
                       fontSize: 15,
                       fontWeight: FontWeight.w700,
@@ -773,9 +771,11 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
               itemCount: _documents.length,
               itemBuilder: (context, index) {
                 final document = _documents[index];
-                final documentName = (document['name'] ?? 'Document').toString();
-                final isSelected =
-                    _selectedDocumentIds.contains(document['id']);
+                final documentName = (document['name'] ?? 'Document')
+                    .toString();
+                final isSelected = _selectedDocumentIds.contains(
+                  document['id'],
+                );
 
                 return Container(
                   margin: const EdgeInsets.only(bottom: 14),

@@ -1,10 +1,12 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 
 import 'package:doorsy/assets.dart';
 import 'package:doorsy/app_routes.dart';
 import 'package:doorsy/app_theme.dart';
+import 'package:doorsy/auth/viewmodels/auth_view_model.dart';
 
 class SplashScreen extends StatefulWidget {
   const SplashScreen({super.key});
@@ -24,7 +26,12 @@ class _SplashScreenState extends State<SplashScreen> {
         return;
       }
 
-      Navigator.pushReplacementNamed(context, AppRoutes.home);
+      final authViewModel = context.read<AuthViewModel>();
+      final nextRoute = authViewModel.isLoggedIn
+          ? AppRoutes.home
+          : AppRoutes.signIn;
+
+      Navigator.pushReplacementNamed(context, nextRoute);
     });
   }
 
@@ -64,10 +71,7 @@ class _SplashScreenState extends State<SplashScreen> {
                     ),
                     child: ClipRRect(
                       borderRadius: BorderRadius.circular(28),
-                      child: Image.asset(
-                        AppAssets.logo,
-                        fit: BoxFit.cover,
-                      ),
+                      child: Image.asset(AppAssets.logo, fit: BoxFit.cover),
                     ),
                   ),
                   const SizedBox(height: 28),

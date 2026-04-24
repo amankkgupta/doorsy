@@ -73,17 +73,16 @@ class HomeViewModel extends ChangeNotifier {
           .filter('user_id', 'is', null)
           .order('product_id');
 
-      final personalizedResponse =
-          userId == null || userId.isEmpty
-              ? const <Map<String, dynamic>>[]
-              : List<Map<String, dynamic>>.from(
-                await Supabase.instance.client
-                    .from('products')
-                    .select('product_id, product_name, product_name_hindi')
-                    .eq('is_available', true)
-                    .eq('user_id', userId)
-                    .order('product_id'),
-              );
+      final personalizedResponse = userId == null || userId.isEmpty
+          ? const <Map<String, dynamic>>[]
+          : List<Map<String, dynamic>>.from(
+              await Supabase.instance.client
+                  .from('products')
+                  .select('product_id, product_name, product_name_hindi')
+                  .eq('is_available', true)
+                  .eq('user_id', userId)
+                  .order('product_id'),
+            );
 
       final publicItems = List<Map<String, dynamic>>.from(publicResponse);
 
@@ -104,9 +103,8 @@ class HomeViewModel extends ChangeNotifier {
         (index) {
           final item = personalizedResponse[index];
           final colors =
-              _serviceGradients[
-                  (publicItems.length + index) % _serviceGradients.length
-              ];
+              _serviceGradients[(publicItems.length + index) %
+                  _serviceGradients.length];
           return ServiceItem(
             productId: (item['product_id'] ?? '').toString(),
             title: (item['product_name'] ?? 'Service').toString(),
@@ -198,8 +196,16 @@ class HomeViewModel extends ChangeNotifier {
           .range(0, 1);
 
       final items = List<Map<String, dynamic>>.from(response);
-      _latestNews =
-          items.map((item) => NewsItem.fromMap(item)).toList(growable: false);
+      final latestNews = items
+          .map((item) => NewsItem.fromMap(item))
+          .toList(growable: false);
+      final sortedNews = List<NewsItem>.from(latestNews)
+        ..sort(
+          (a, b) => _parseNewsDate(
+            b.createdAt,
+          ).compareTo(_parseNewsDate(a.createdAt)),
+        );
+      _latestNews = List<NewsItem>.unmodifiable(sortedNews);
     } catch (_) {
       _newsError = 'Unable to load latest news right now.';
     } finally {
@@ -217,6 +223,11 @@ class HomeViewModel extends ChangeNotifier {
     await loadLatestNewsPreview();
   }
 
+  DateTime _parseNewsDate(String value) {
+    return DateTime.tryParse(value)?.toUtc() ??
+        DateTime.fromMillisecondsSinceEpoch(0, isUtc: true);
+  }
+
   Future<void> loadChatUnreadCount(String userId) async {
     if (userId.isEmpty) {
       return;
@@ -232,10 +243,8 @@ class HomeViewModel extends ChangeNotifier {
           .eq('user_id', userId)
           .maybeSingle();
 
-      _chatUnreadCount = int.tryParse(
-            (response?['user_unread'] ?? 0).toString(),
-          ) ??
-          0;
+      _chatUnreadCount =
+          int.tryParse((response?['user_unread'] ?? 0).toString()) ?? 0;
       _loadedChatUnreadForUserId = userId;
     } catch (_) {
       _chatUnreadCount = 0;

@@ -12,6 +12,7 @@ class AuthViewModel extends ChangeNotifier {
     _authSubscription = _supabase.auth.onAuthStateChange.listen((event) {
       _user = event.session?.user ?? _supabase.auth.currentSession?.user;
       _errorMessage = null;
+      unawaited(_syncUserRecord());
       if (_hasCompletedBootstrap) {
         _isInitializing = false;
       }
@@ -32,6 +33,7 @@ class AuthViewModel extends ChangeNotifier {
 
   StreamSubscription<AuthState>? _authSubscription;
   User? _user;
+  Map<String, dynamic>? _userRecord;
   String? _errorMessage;
   bool _isLoading = false;
   bool _isGoogleInitialized = false;
@@ -43,28 +45,76 @@ class AuthViewModel extends ChangeNotifier {
   bool get isInitializing => _isInitializing;
   String? get errorMessage => _errorMessage;
   User? get user => _user;
+  String? get referCode => _userRecord?['refer_code']?.toString();
+  String? get appliedReferCode =>
+      _userRecord?['applied_refer_code']?.toString();
 
   Future<void> _bootstrapAuth() async {
     try {
       _user = _supabase.auth.currentSession?.user ?? _supabase.auth.currentUser;
+      await _syncUserRecord();
     } catch (e) {
       debugPrint('Auth bootstrap failed: $e');
     } finally {
-      _user = _supabase.auth.currentSession?.user ?? _supabase.auth.currentUser ?? _user;
+      _user =
+          _supabase.auth.currentSession?.user ??
+          _supabase.auth.currentUser ??
+          _user;
       _hasCompletedBootstrap = true;
       _isInitializing = false;
       notifyListeners();
     }
   }
 
-  Future<void> _ensureUserRecord(User authUser) async {
+  String? _buildReferCodeFromEmail(String? email) {
+    final normalizedEmail = email?.trim().toLowerCase();
+    if (normalizedEmail == null || normalizedEmail.isEmpty) {
+      return null;
+    }
+
+    final localPart = normalizedEmail.split('@').first.trim();
+    return localPart.isEmpty ? null : localPart;
+  }
+
+  String? _sanitizeAppliedReferCode(String? referCode) {
+    final normalized = referCode?.trim().toLowerCase();
+    return normalized == null || normalized.isEmpty ? null : normalized;
+  }
+
+  Future<void> _syncUserRecord() async {
+    final authUser = _user ?? _supabase.auth.currentUser;
+    if (authUser == null) {
+      _userRecord = null;
+      return;
+    }
+
+    try {
+      final response = await _supabase
+          .from('users')
+          .select('user_id, refer_code, applied_refer_code')
+          .eq('user_id', authUser.id)
+          .maybeSingle();
+      _userRecord = response == null
+          ? null
+          : Map<String, dynamic>.from(response);
+      notifyListeners();
+    } catch (error) {
+      debugPrint('Unable to sync user referral record: $error');
+    }
+  }
+
+  Future<void> _ensureUserRecord(
+    User authUser, {
+    String? appliedReferCode,
+  }) async {
     final existingUser = await _supabase
         .from('users')
-        .select('user_id')
+        .select('user_id, refer_code, applied_refer_code')
         .eq('user_id', authUser.id)
         .maybeSingle();
 
     if (existingUser != null) {
+      _userRecord = Map<String, dynamic>.from(existingUser);
       return;
     }
 
@@ -73,12 +123,31 @@ class AuthViewModel extends ChangeNotifier {
         metadata['full_name']?.toString() ??
         metadata['name']?.toString() ??
         metadata['display_name']?.toString();
+    final referCode = _buildReferCodeFromEmail(authUser.email);
+    final normalizedAppliedReferCode = _sanitizeAppliedReferCode(
+      appliedReferCode,
+    );
+    final appliedCodeToSave =
+        normalizedAppliedReferCode == null ||
+            normalizedAppliedReferCode == referCode
+        ? null
+        : normalizedAppliedReferCode;
 
-    await _supabase.from('users').insert({
-      'user_id': authUser.id,
-      'name': name,
-      'email': authUser.email,
-    });
+    final insertedUser = await _supabase
+        .from('users')
+        .insert({
+          'user_id': authUser.id,
+          'name': name,
+          'email': authUser.email,
+          'refer_code': referCode,
+          ...?appliedCodeToSave == null
+              ? null
+              : {'applied_refer_code': appliedCodeToSave},
+        })
+        .select('user_id, refer_code, applied_refer_code')
+        .single();
+
+    _userRecord = Map<String, dynamic>.from(insertedUser);
   }
 
   Future<void> _initializeGoogleSignIn() async {
@@ -116,12 +185,9 @@ class AuthViewModel extends ChangeNotifier {
     );
 
     _user = response.user ?? _supabase.auth.currentUser;
-    if (_user != null) {
-      await _ensureUserRecord(_user!);
-    }
   }
 
-  Future<void> signInWithGoogle() async {
+  Future<void> signInWithGoogle({String? appliedReferCode}) async {
     if (_isLoading) {
       return;
     }
@@ -146,6 +212,10 @@ class AuthViewModel extends ChangeNotifier {
       );
 
       await _signInToSupabaseWithGoogleUser(googleUser);
+      if (_user != null) {
+        await _ensureUserRecord(_user!, appliedReferCode: appliedReferCode);
+        await _syncUserRecord();
+      }
       await NotificationService.requestPermissionAfterSignIn();
       _errorMessage = null;
     } on AuthException catch (error) {
@@ -177,6 +247,7 @@ class AuthViewModel extends ChangeNotifier {
       await _googleSignIn.signOut();
       await _supabase.auth.signOut(scope: SignOutScope.local);
       _user = null;
+      _userRecord = null;
       _errorMessage = null;
     } on AuthException catch (error) {
       _errorMessage = error.message;
