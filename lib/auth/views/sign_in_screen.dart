@@ -169,28 +169,8 @@ class _SignInScreenState extends State<SignInScreen> {
         }
 
         return Scaffold(
+          resizeToAvoidBottomInset: false,
           backgroundColor: const Color(0xFFF4FAFC),
-          bottomNavigationBar: SafeArea(
-            top: false,
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 18),
-              child: _SignInActionPanel(
-                showReferCodeField: _showReferCodeField,
-                referCodeController: _referCodeController,
-                authViewModel: authViewModel,
-                isApplyingReferCode: _isApplyingReferCode,
-                isReferCodeApplied: _isReferCodeApplied,
-                referCodeMessage: _referCodeMessage,
-                onApplyReferCode: () => _applyReferCode(authViewModel),
-                onReferCodeChanged: _handleReferCodeChanged,
-                onToggleReferCode: () {
-                  setState(() {
-                    _showReferCodeField = !_showReferCodeField;
-                  });
-                },
-              ),
-            ),
-          ),
           body: DecoratedBox(
             decoration: const BoxDecoration(
               gradient: LinearGradient(
@@ -204,64 +184,130 @@ class _SignInScreenState extends State<SignInScreen> {
               ),
             ),
             child: SafeArea(
-              bottom: false,
-              child: Stack(
-                fit: StackFit.expand,
+              child: Column(
                 children: [
-                  NotificationListener<ScrollNotification>(
-                    onNotification: (notification) {
-                      if (notification is ScrollStartNotification &&
-                          notification.dragDetails != null) {
-                        _isUserDraggingSlider = true;
-                        _stopAutoSlide();
-                      }
+                  Expanded(
+                    child: Stack(
+                      fit: StackFit.expand,
+                      children: [
+                        NotificationListener<ScrollNotification>(
+                          onNotification: (notification) {
+                            if (notification is ScrollStartNotification &&
+                                notification.dragDetails != null) {
+                              _isUserDraggingSlider = true;
+                              _stopAutoSlide();
+                            }
 
-                      if (notification is ScrollEndNotification &&
-                          _isUserDraggingSlider) {
-                        _isUserDraggingSlider = false;
-                        _startAutoSlide();
-                      }
-                      return false;
-                    },
-                    child: PageView.builder(
-                      controller: _sliderController,
-                      itemCount: _sliderImages.length,
-                      onPageChanged: (index) {
-                        setState(() {
-                          _currentSlide = index;
-                        });
-                      },
-                      itemBuilder: (context, index) {
-                        return Image.asset(
-                          _sliderImages[index],
-                          fit: BoxFit.cover,
-                          alignment: Alignment.topCenter,
-                        );
-                      },
+                            if (notification is ScrollEndNotification &&
+                                _isUserDraggingSlider) {
+                              _isUserDraggingSlider = false;
+                              _startAutoSlide();
+                            }
+                            return false;
+                          },
+                          child: PageView.builder(
+                            controller: _sliderController,
+                            itemCount: _sliderImages.length,
+                            onPageChanged: (index) {
+                              setState(() {
+                                _currentSlide = index;
+                              });
+                            },
+                            itemBuilder: (context, index) {
+                              return LayoutBuilder(
+                                builder: (context, constraints) {
+                                  return SingleChildScrollView(
+                                    child: Image.asset(
+                                      _sliderImages[index],
+                                      width: constraints.maxWidth,
+                                      fit: BoxFit.fitWidth,
+                                      alignment: Alignment.topCenter,
+                                    ),
+                                  );
+                                },
+                              );
+                            },
+                          ),
+                        ),
+                        Positioned(
+                          left: 0,
+                          right: 0,
+                          bottom: 16,
+                          child: Row(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 10,
+                                  vertical: 6,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: const Color(
+                                    0xFFD9D9D9,
+                                  ).withValues(alpha: 0.72),
+                                  borderRadius: BorderRadius.circular(999),
+                                ),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: List.generate(_sliderImages.length, (
+                                    index,
+                                  ) {
+                                    final isActive = _currentSlide == index;
+                                    return AnimatedContainer(
+                                      duration: const Duration(milliseconds: 200),
+                                      margin: const EdgeInsets.symmetric(
+                                        horizontal: 4,
+                                      ),
+                                      width: isActive ? 18 : 8,
+                                      height: 8,
+                                      decoration: BoxDecoration(
+                                        color: isActive
+                                            ? const Color(0xFF1976D2)
+                                            : const Color(0xFF8E8E8E),
+                                        borderRadius: BorderRadius.circular(999),
+                                      ),
+                                    );
+                                  }),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
                     ),
                   ),
-                  Positioned(
-                    left: 0,
-                    right: 0,
-                    bottom: 16,
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: List.generate(_sliderImages.length, (index) {
-                        final isActive = _currentSlide == index;
-                        return AnimatedContainer(
-                          duration: const Duration(milliseconds: 200),
-                          margin: const EdgeInsets.symmetric(horizontal: 4),
-                          width: isActive ? 18 : 8,
-                          height: 8,
-                          decoration: BoxDecoration(
-                            color: isActive
-                                ? Colors.white
-                                : Colors.white.withValues(alpha: 0.55),
-                            borderRadius: BorderRadius.circular(999),
-                          ),
-                        );
-                      }),
-                    ),
+                  Builder(
+                    builder: (context) {
+                      final mediaQuery = MediaQuery.of(context);
+                      final keyboardInset = mediaQuery.viewInsets.bottom;
+                      final safeBottom = mediaQuery.viewPadding.bottom;
+
+                      return AnimatedPadding(
+                        duration: const Duration(milliseconds: 180),
+                        curve: Curves.easeOut,
+                        padding: EdgeInsets.fromLTRB(
+                          16,
+                          12,
+                          16,
+                          18 + (keyboardInset > 0 ? keyboardInset : safeBottom),
+                        ),
+                        child: _SignInActionPanel(
+                          showReferCodeField: _showReferCodeField,
+                          referCodeController: _referCodeController,
+                          authViewModel: authViewModel,
+                          isApplyingReferCode: _isApplyingReferCode,
+                          isReferCodeApplied: _isReferCodeApplied,
+                          referCodeMessage: _referCodeMessage,
+                          onApplyReferCode: () => _applyReferCode(authViewModel),
+                          onReferCodeChanged: _handleReferCodeChanged,
+                          onToggleReferCode: () {
+                            setState(() {
+                              _showReferCodeField = !_showReferCodeField;
+                            });
+                          },
+                        ),
+                      );
+                    },
                   ),
                 ],
               ),
@@ -335,9 +381,9 @@ class _SignInActionPanel extends StatelessWidget {
                           : null,
                     ),
               style: OutlinedButton.styleFrom(
-                backgroundColor: Colors.white,
-                foregroundColor: const Color(0xFF1F1F1F),
-                side: const BorderSide(color: Color(0xFFDADCE0)),
+                backgroundColor: Colors.blue,
+                foregroundColor: Colors.white,
+                side: const BorderSide(color: Colors.blue),
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(18),
                 ),
@@ -352,18 +398,25 @@ class _SignInActionPanel extends StatelessWidget {
                       child: CircularProgressIndicator(
                         strokeWidth: 2.4,
                         valueColor: AlwaysStoppedAnimation<Color>(
-                          Color(0xFF5F6368),
+                          Colors.white,
                         ),
                       ),
                     )
                   else
-                    ClipRRect(
-                      borderRadius: BorderRadius.circular(4),
-                      child: Image.asset(
-                        AppAssets.googleLogo,
-                        width: 22,
-                        height: 22,
-                        fit: BoxFit.contain,
+                    Container(
+                      padding: const EdgeInsets.all(2),
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        borderRadius: BorderRadius.circular(6),
+                      ),
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(4),
+                        child: Image.asset(
+                          AppAssets.googleLogo,
+                          width: 20,
+                          height: 20,
+                          fit: BoxFit.contain,
+                        ),
                       ),
                     ),
                   const SizedBox(width: 12),
@@ -374,7 +427,7 @@ class _SignInActionPanel extends StatelessWidget {
                     style: const TextStyle(
                       fontSize: 15,
                       fontWeight: FontWeight.w600,
-                      color: Color(0xFF1F1F1F),
+                      color: Colors.white,
                     ),
                   ),
                 ],
