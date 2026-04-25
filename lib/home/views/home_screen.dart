@@ -1,6 +1,10 @@
 import 'dart:async';
+import 'dart:io';
+import 'dart:typed_data';
 
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 import 'package:provider/provider.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -13,7 +17,6 @@ import 'package:doorsy/app_theme.dart';
 import 'package:doorsy/auth/viewmodels/auth_view_model.dart';
 import 'package:doorsy/payments/payment_gateway_config.dart';
 import 'package:doorsy/payments/payment_flow_coordinator.dart';
-import 'package:doorsy/profile/views/documents_screen.dart';
 import 'package:doorsy/profile/views/profile_tab.dart';
 import 'package:doorsy/product/views/payment_page.dart';
 import 'package:doorsy/update/app_update_info.dart';
@@ -1124,6 +1127,7 @@ class SupportTab extends StatefulWidget {
 }
 
 class _SupportTabState extends State<SupportTab> {
+  static const String _documentsBucket = 'documents';
   List<Map<String, dynamic>> _requirements = const [];
   String? _lastUserId;
   int? _lastIndex;
@@ -1439,45 +1443,6 @@ class _SupportTabState extends State<SupportTab> {
     });
   }
 
-  Future<void> _submitRequirement({
-    required Map<String, dynamic> requirement,
-    required List<Object?> selectedDocumentIds,
-  }) async {
-    final client = Supabase.instance.client;
-    final requirementId = requirement['requirement_id'];
-    final orderId = (requirement['order_id'] ?? '').toString();
-    final rows = selectedDocumentIds
-        .where((documentId) => documentId != null)
-        .map(
-          (documentId) => {
-            'order_id': orderId,
-            'vault_document_id': documentId,
-          },
-        )
-        .toList(growable: false);
-
-    if (rows.isEmpty) {
-      return;
-    }
-
-    await client.from('documents').insert(rows);
-
-    await client
-        .from('requirements')
-        .update({'is_fixed': true})
-        .eq('requirement_id', requirementId);
-
-    if (!mounted) {
-      return;
-    }
-
-    setState(() {
-      _requirements = _requirements
-          .where((item) => item['requirement_id'] != requirementId)
-          .toList(growable: false);
-    });
-  }
-
   Future<void> _submitTextRequirement({
     required Map<String, dynamic> requirement,
     required String textValue,
@@ -1508,6 +1473,138 @@ class _SupportTabState extends State<SupportTab> {
     final vaultDocumentId = vaultResponse['id'];
     if (vaultDocumentId == null) {
       throw Exception('Unable to save text in vault.');
+    }
+
+    await client.from('documents').insert({
+      'order_id': orderId,
+      'vault_document_id': vaultDocumentId,
+    });
+
+    await client
+        .from('requirements')
+        .update({'is_fixed': true})
+        .eq('requirement_id', requirementId);
+
+    if (!mounted) {
+      return;
+    }
+
+    setState(() {
+      _requirements = _requirements
+          .where((item) => item['requirement_id'] != requirementId)
+          .toList(growable: false);
+    });
+  }
+
+  Future<PlatformFile?> _pickFile() async {
+    try {
+      final result = await FilePicker.platform.pickFiles(
+        type: FileType.custom,
+        withData: true,
+        allowedExtensions: const ['pdf', 'jpg', 'jpeg', 'png', 'webp'],
+      );
+      if (result == null || result.files.isEmpty) {
+        return null;
+      }
+      return result.files.single;
+    } on MissingPluginException catch (error) {
+      AppLogger.log('Requirement file picker missing plugin: $error');
+      try {
+        final result = await FilePicker.platform.pickFiles(
+          type: FileType.any,
+          withData: true,
+        );
+        if (result == null || result.files.isEmpty) {
+          return null;
+        }
+        return result.files.single;
+      } on MissingPluginException catch (fallbackError) {
+        AppLogger.log(
+          'Requirement fallback file picker missing plugin: $fallbackError',
+        );
+        return null;
+      }
+    } catch (error) {
+      AppLogger.log('Requirement file pick failed: $error');
+      return null;
+    }
+  }
+
+  Future<Uint8List> _readFileBytes(PlatformFile file) async {
+    if (file.bytes != null) {
+      return file.bytes!;
+    }
+    final filePath = file.path;
+    if (filePath == null || filePath.isEmpty) {
+      throw const FileSystemException('Unable to read selected file.');
+    }
+    return File(filePath).readAsBytes();
+  }
+
+  String _buildStoragePath(String userId, String fileName) {
+    final sanitizedFileName = fileName.replaceAll(
+      RegExp(r'[^A-Za-z0-9._-]'),
+      '_',
+    );
+    return '$userId/vault/${DateTime.now().millisecondsSinceEpoch}_$sanitizedFileName';
+  }
+
+  String _contentTypeForFileName(String fileName) {
+    final extension = fileName.split('.').last.toLowerCase();
+    switch (extension) {
+      case 'pdf':
+        return 'application/pdf';
+      case 'jpg':
+      case 'jpeg':
+        return 'image/jpeg';
+      case 'png':
+        return 'image/png';
+      case 'webp':
+        return 'image/webp';
+      default:
+        return 'application/octet-stream';
+    }
+  }
+
+  Future<void> _submitFileRequirement({
+    required Map<String, dynamic> requirement,
+    required PlatformFile selectedFile,
+  }) async {
+    final client = Supabase.instance.client;
+    final requirementId = requirement['requirement_id'];
+    final orderId = (requirement['order_id'] ?? '').toString();
+    final requirementName = (requirement['requirement_name'] ?? 'Requirement')
+        .toString();
+    final userId = client.auth.currentUser?.id;
+    if (orderId.isEmpty || userId == null || userId.isEmpty) {
+      throw Exception('Unable to submit file requirement.');
+    }
+
+    final fileBytes = await _readFileBytes(selectedFile);
+    final storagePath = _buildStoragePath(userId, selectedFile.name);
+
+    await client.storage.from(_documentsBucket).uploadBinary(
+      storagePath,
+      fileBytes,
+      fileOptions: FileOptions(
+        contentType: _contentTypeForFileName(selectedFile.name),
+      ),
+    );
+
+    final vaultResponse = await client
+        .from('vault')
+        .insert({
+          'user_id': userId,
+          'name': requirementName,
+          'value': storagePath,
+          'type': 'file',
+        })
+        .select('id')
+        .single();
+
+    final vaultDocumentId = vaultResponse['id'];
+    if (vaultDocumentId == null) {
+      throw Exception('Unable to save file in vault.');
     }
 
     await client.from('documents').insert({
@@ -1631,7 +1728,7 @@ class _SupportTabState extends State<SupportTab> {
       return;
     }
 
-    Map<String, dynamic>? selectedDocument;
+    PlatformFile? selectedFile;
     final textController = TextEditingController();
     bool isSubmitting = false;
     String? errorMessage;
@@ -1644,25 +1741,12 @@ class _SupportTabState extends State<SupportTab> {
         return StatefulBuilder(
           builder: (context, setDialogState) {
             Future<void> handleSelectDocument() async {
-              final selectedDocuments = await Navigator.of(context)
-                  .push<List<Map<String, dynamic>>>(
-                    MaterialPageRoute(
-                      builder: (_) => DocumentsScreen(
-                        selectionMode: true,
-                        singleSelection: true,
-                        initialSelectedDocumentIds: selectedDocument == null
-                            ? const []
-                            : [selectedDocument!['id']],
-                      ),
-                    ),
-                  );
-
-              if (selectedDocuments == null || selectedDocuments.isEmpty) {
+              final file = await _pickFile();
+              if (file == null) {
                 return;
               }
-
               setDialogState(() {
-                selectedDocument = selectedDocuments.first;
+                selectedFile = file;
                 errorMessage = null;
               });
             }
@@ -1675,9 +1759,9 @@ class _SupportTabState extends State<SupportTab> {
                   });
                   return;
                 }
-              } else if (selectedDocument == null) {
+              } else if (selectedFile == null) {
                 setDialogState(() {
-                  errorMessage = 'Please select a document from Secure Vault.';
+                  errorMessage = 'Please upload a file for this requirement.';
                 });
                 return;
               }
@@ -1694,9 +1778,9 @@ class _SupportTabState extends State<SupportTab> {
                     textValue: textController.text,
                   );
                 } else {
-                  await _submitRequirement(
+                  await _submitFileRequirement(
                     requirement: requirement,
-                    selectedDocumentIds: [selectedDocument!['id']],
+                    selectedFile: selectedFile!,
                   );
                 }
 
@@ -1713,8 +1797,7 @@ class _SupportTabState extends State<SupportTab> {
               }
             }
 
-            final selectedName = (selectedDocument?['name'] ?? 'Document')
-                .toString();
+            final selectedName = selectedFile?.name ?? 'Document';
 
             return AlertDialog(
               insetPadding: const EdgeInsets.symmetric(
@@ -1778,9 +1861,12 @@ class _SupportTabState extends State<SupportTab> {
                             ),
                           ),
                           child: Text(
-                            selectedDocument == null
-                                ? 'Select from Secure Vault'
-                                : 'Change selected document',
+                            // selectedDocument == null
+                            //     ? 'Select from Secure Vault'
+                            //     : 'Change selected document',
+                            selectedFile == null
+                                ? 'Upload'
+                                : 'Change uploaded file',
                             style: const TextStyle(
                               fontSize: 15,
                               fontWeight: FontWeight.w700,
@@ -1788,7 +1874,7 @@ class _SupportTabState extends State<SupportTab> {
                           ),
                         ),
                       ),
-                      if (selectedDocument != null) ...[
+                      if (selectedFile != null) ...[
                         const SizedBox(height: 12),
                         Container(
                           width: double.infinity,

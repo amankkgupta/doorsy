@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:doorsy/app_constants.dart';
 import 'package:doorsy/notifications/notification_service.dart';
 import 'package:doorsy/payments/payment_gateway_config.dart';
@@ -27,10 +29,12 @@ Future<void> main() async {
     url: AppConstants.supaBaseUrl,
     anonKey: AppConstants.supaBaseAnonKey,
   );
-  await PaymentGatewayConfig.initialize();
-  await NotificationService.initialize();
 
   runApp(const MyApp());
+
+  // Defer non-critical setup so native splash exits faster.
+  unawaited(PaymentGatewayConfig.initialize());
+  unawaited(NotificationService.initialize());
 }
 
 class MyApp extends StatelessWidget {
