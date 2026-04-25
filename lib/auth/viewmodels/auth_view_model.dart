@@ -313,6 +313,9 @@ class AuthViewModel extends ChangeNotifier {
         await _syncUserRecord();
       }
       await NotificationService.requestPermissionAfterSignIn();
+      if (_user != null) {
+        await NotificationService.bindUserAndSyncToken(_user!.id);
+      }
       _errorMessage = null;
     } on AuthException catch (error) {
       if (hasAuthenticatedWithProvider) {

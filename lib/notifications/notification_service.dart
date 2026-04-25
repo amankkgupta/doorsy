@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'package:doorsy/app_logger.dart';
 
@@ -21,8 +22,10 @@ class NotificationService {
   NotificationService._();
 
   static final FirebaseMessaging _messaging = FirebaseMessaging.instance;
+  static final SupabaseClient _supabase = Supabase.instance.client;
   static bool _isInitialized = false;
   static bool _hasConfiguredMessaging = false;
+  static String? _currentUserId;
   static StreamSubscription<String>? _tokenSubscription;
   static StreamSubscription<RemoteMessage>? _foregroundSubscription;
   static StreamSubscription<RemoteMessage>? _openedAppSubscription;
@@ -78,10 +81,12 @@ class NotificationService {
       final token = await _messaging.getToken();
       if (token != null && token.isNotEmpty) {
         AppLogger.log('FCM token: $token');
+        await _upsertTokenIfUserAvailable(token);
       }
 
-      _tokenSubscription = _messaging.onTokenRefresh.listen((token) {
+      _tokenSubscription = _messaging.onTokenRefresh.listen((token) async {
         AppLogger.log('FCM token refreshed: $token');
+        await _upsertTokenIfUserAvailable(token);
       });
 
       _foregroundSubscription = FirebaseMessaging.onMessage.listen((message) {
@@ -112,5 +117,50 @@ class NotificationService {
     await _tokenSubscription?.cancel();
     await _foregroundSubscription?.cancel();
     await _openedAppSubscription?.cancel();
+  }
+
+  static Future<void> bindUserAndSyncToken(String userId) async {
+    final normalizedUserId = userId.trim();
+    if (normalizedUserId.isEmpty) {
+      return;
+    }
+
+    _currentUserId = normalizedUserId;
+    final token = await _messaging.getToken();
+    if (token == null || token.isEmpty) {
+      AppLogger.log('FCM token unavailable for user $normalizedUserId');
+      return;
+    }
+
+    await _upsertUserFcmToken(
+      userId: normalizedUserId,
+      fcmToken: token,
+    );
+  }
+
+  static Future<void> _upsertTokenIfUserAvailable(String token) async {
+    final userId = _currentUserId;
+    if (userId == null || userId.isEmpty || token.isEmpty) {
+      return;
+    }
+    await _upsertUserFcmToken(userId: userId, fcmToken: token);
+  }
+
+  static Future<void> _upsertUserFcmToken({
+    required String userId,
+    required String fcmToken,
+  }) async {
+    try {
+      await _supabase.from('fcmtokens').upsert(
+        {
+          'user_id': userId,
+          'fcmtoken': fcmToken,
+        },
+        onConflict: 'user_id',
+      );
+      AppLogger.log('FCM token synced for user $userId');
+    } catch (error) {
+      AppLogger.log('Failed to sync FCM token for user $userId: $error');
+    }
   }
 }

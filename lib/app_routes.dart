@@ -5,6 +5,7 @@ import 'package:doorsy/auth/viewmodels/auth_view_model.dart';
 import 'package:doorsy/auth/views/sign_in_screen.dart';
 import 'package:doorsy/home/views/home_screen.dart';
 import 'package:doorsy/home/views/latest_news_screen.dart';
+import 'package:doorsy/home/views/notifications_screen.dart';
 import 'package:doorsy/home/views/order_details_screen.dart';
 import 'package:doorsy/profile/views/about_us_screen.dart';
 import 'package:doorsy/profile/views/contact_us_screen.dart';
@@ -27,6 +28,7 @@ class AppRoutes {
   static const orderHistory = '/order-history';
   static const orderDetails = '/order-details';
   static const latestNews = '/latest-news';
+  static const notifications = '/notifications';
   static const referAndEarn = '/refer-and-earn';
 
   static Map<String, WidgetBuilder> get routes => {
@@ -41,6 +43,7 @@ class AppRoutes {
     orderHistory: (_) => const _ProtectedRoute(child: OrderHistoryScreen()),
     orderDetails: (_) => const _ProtectedRoute(child: OrderDetailsScreen()),
     latestNews: (_) => const _ProtectedRoute(child: LatestNewsScreen()),
+    notifications: (_) => const _ProtectedRoute(child: NotificationsScreen()),
     referAndEarn: (_) => const _ProtectedRoute(child: ReferAndEarnScreen()),
   };
 }

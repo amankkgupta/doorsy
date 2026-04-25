@@ -30,6 +30,7 @@ class HomeViewModel extends ChangeNotifier {
   bool _isLoadingNews = false;
   bool _isLoadingBanners = false;
   bool _isLoadingChatUnreadCount = false;
+  bool _isLoadingNotificationUnreadCount = false;
   bool _hasLoadedNewsPreview = false;
   bool _hasLoadedBanners = false;
   String? _productsError;
@@ -40,9 +41,11 @@ class HomeViewModel extends ChangeNotifier {
   List<NewsItem> _latestNews = const [];
   List<BannerItem> _banners = const [];
   int _chatUnreadCount = 0;
+  int _notificationUnreadCount = 0;
   String? _loadedProductsForUserId;
   String? _pendingProductsForUserId;
   String? _loadedChatUnreadForUserId;
+  String? _loadedNotificationUnreadForUserId;
   Future<void> Function()? _ordersRefreshAction;
 
   int get currentIndex => _currentIndex;
@@ -50,6 +53,7 @@ class HomeViewModel extends ChangeNotifier {
   bool get isLoadingNews => _isLoadingNews;
   bool get isLoadingBanners => _isLoadingBanners;
   bool get isLoadingChatUnreadCount => _isLoadingChatUnreadCount;
+  bool get isLoadingNotificationUnreadCount => _isLoadingNotificationUnreadCount;
   String? get productsError => _productsError;
   String? get newsError => _newsError;
   String? get bannersError => _bannersError;
@@ -59,6 +63,7 @@ class HomeViewModel extends ChangeNotifier {
   List<NewsItem> get latestNews => List.unmodifiable(_latestNews);
   List<BannerItem> get banners => List.unmodifiable(_banners);
   int get chatUnreadCount => _chatUnreadCount;
+  int get notificationUnreadCount => _notificationUnreadCount;
 
   Future<void> loadProducts([String? userId]) async {
     _isLoadingProducts = true;
@@ -287,6 +292,70 @@ class HomeViewModel extends ChangeNotifier {
           .update({'user_unread': 0})
           .eq('user_id', userId);
       _loadedChatUnreadForUserId = userId;
+    } catch (_) {}
+  }
+
+  Future<void> loadNotificationUnreadCount(String userId) async {
+    if (userId.isEmpty) {
+      return;
+    }
+
+    _isLoadingNotificationUnreadCount = true;
+    notifyListeners();
+
+    try {
+      final response = await Supabase.instance.client
+          .from('fcmtokens')
+          .select('unread_count')
+          .eq('user_id', userId)
+          .maybeSingle();
+
+      _notificationUnreadCount =
+          int.tryParse((response?['unread_count'] ?? 0).toString()) ?? 0;
+      _loadedNotificationUnreadForUserId = userId;
+    } catch (_) {
+      _notificationUnreadCount = 0;
+    } finally {
+      _isLoadingNotificationUnreadCount = false;
+      notifyListeners();
+    }
+  }
+
+  Future<void> syncNotificationUnreadCount(String? userId) async {
+    if (userId == null || userId.isEmpty) {
+      if (_notificationUnreadCount != 0 ||
+          _loadedNotificationUnreadForUserId != null) {
+        _notificationUnreadCount = 0;
+        _loadedNotificationUnreadForUserId = null;
+        notifyListeners();
+      }
+      return;
+    }
+
+    if (_loadedNotificationUnreadForUserId == userId ||
+        _isLoadingNotificationUnreadCount) {
+      return;
+    }
+
+    await loadNotificationUnreadCount(userId);
+  }
+
+  Future<void> resetNotificationUnreadCount(String userId) async {
+    if (userId.isEmpty) {
+      return;
+    }
+
+    if (_notificationUnreadCount != 0) {
+      _notificationUnreadCount = 0;
+      notifyListeners();
+    }
+
+    try {
+      await Supabase.instance.client
+          .from('fcmtokens')
+          .update({'unread_count': 0})
+          .eq('user_id', userId);
+      _loadedNotificationUnreadForUserId = userId;
     } catch (_) {}
   }
 

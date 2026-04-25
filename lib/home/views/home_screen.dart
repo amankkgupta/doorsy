@@ -33,6 +33,7 @@ class HomeScreen extends StatefulWidget {
 
 class _HomeScreenState extends State<HomeScreen> {
   String? _lastUnreadUserId;
+  String? _lastNotificationUnreadUserId;
   bool _hasCheckedForUpdate = false;
   bool _isShowingUpdateDialog = false;
 
@@ -167,6 +168,10 @@ class _HomeScreenState extends State<HomeScreen> {
             _lastUnreadUserId = userId;
             viewModel.syncChatUnreadCount(userId);
           }
+          if (_lastNotificationUnreadUserId != userId) {
+            _lastNotificationUnreadUserId = userId;
+            viewModel.syncNotificationUnreadCount(userId);
+          }
         });
 
         final pages = [
@@ -245,6 +250,23 @@ class _HomeTabState extends State<HomeTab> {
   String? _lastSyncedUserId;
   bool _hasRequestedBanners = false;
 
+  Future<void> _handleNotificationsTap(String? userId) async {
+    final unreadCountToHighlight = widget.viewModel.notificationUnreadCount;
+    if (!mounted) {
+      return;
+    }
+    unawaited(
+      Navigator.pushNamed(
+        context,
+        AppRoutes.notifications,
+        arguments: unreadCountToHighlight,
+      ),
+    );
+    if (userId != null && userId.isNotEmpty) {
+      await widget.viewModel.resetNotificationUnreadCount(userId);
+    }
+  }
+
   Future<void> _openRequestServiceWhatsApp() async {
     final uri = Uri.tryParse(AppConstants.supportWhatsAppUrl);
     if (uri == null) {
@@ -289,8 +311,6 @@ class _HomeTabState extends State<HomeTab> {
   Widget build(BuildContext context) {
     final authViewModel = context.watch<AuthViewModel>();
     final userId = authViewModel.user?.id;
-    final avatarUrl = authViewModel.user?.userMetadata?['avatar_url']
-        ?.toString();
     final viewModel = widget.viewModel;
     const sectionSpacing = 10.0;
     const sectionTitleSpacing = 10.0;
@@ -312,43 +332,20 @@ class _HomeTabState extends State<HomeTab> {
                 ),
               ),
               if (authViewModel.isLoggedIn)
-                Material(
-                  color: Colors.transparent,
-                  child: InkWell(
-                    onTap: () => context
-                        .read<HomeViewModel>()
-                        .updateCurrentIndex(HomeViewModel.profileTabIndex),
-                    borderRadius: BorderRadius.circular(24),
-                    child: Container(
-                      width: 44,
-                      height: 44,
-                      decoration: BoxDecoration(
-                        color: Colors.white,
-                        borderRadius: BorderRadius.circular(22),
-                        border: Border.all(color: const Color(0xFFDCEBF1)),
-                      ),
-                      child: ClipRRect(
-                        borderRadius: BorderRadius.circular(22),
-                        child: avatarUrl != null && avatarUrl.isNotEmpty
-                            ? Image.network(
-                                avatarUrl,
-                                fit: BoxFit.cover,
-                                errorBuilder: (context, error, stackTrace) {
-                                  return const Icon(
-                                    Icons.person_rounded,
-                                    color: AppTheme.seedColor,
-                                    size: 24,
-                                  );
-                                },
-                              )
-                            : const Icon(
-                                Icons.person_rounded,
-                                color: AppTheme.seedColor,
-                                size: 24,
-                              ),
-                      ),
+                IconButton(
+                  onPressed: () => _handleNotificationsTap(userId),
+                  icon: Badge(
+                    isLabelVisible: viewModel.notificationUnreadCount > 0,
+                    label: Text(
+                      viewModel.notificationUnreadCount.toString(),
+                    ),
+                    child: const Icon(
+                      Icons.notifications_none_rounded,
+                      color: AppTheme.seedColor,
+                      size: 24,
                     ),
                   ),
+                  tooltip: 'Notifications',
                 )
               else
                 SizedBox(
