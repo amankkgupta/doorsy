@@ -413,8 +413,8 @@ class _SignInActionPanel extends StatelessWidget {
                         borderRadius: BorderRadius.circular(4),
                         child: Image.asset(
                           AppAssets.googleLogo,
-                          width: 20,
-                          height: 20,
+                          width: 24,
+                          height: 24,
                           fit: BoxFit.contain,
                         ),
                       ),

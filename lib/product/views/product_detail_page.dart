@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 import 'package:provider/provider.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -293,6 +294,20 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
     await launchUrl(uri, mode: LaunchMode.externalApplication);
   }
 
+  Future<void> _openWhatsAppBooking() async {
+    final uri = Uri.tryParse(AppConstants.supportWhatsAppUrl);
+    if (uri == null) {
+      return;
+    }
+
+    final didLaunch = await launchUrl(uri, mode: LaunchMode.externalApplication);
+    if (!didLaunch && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Unable to open WhatsApp right now.')),
+      );
+    }
+  }
+
   Future<void> _showPaymentStatusDialog({
     required String title,
     required String message,
@@ -549,29 +564,56 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
       appBar: AppBar(title: const Text('Service Details')),
       bottomNavigationBar: SafeArea(
         minimum: const EdgeInsets.fromLTRB(20, 12, 20, 20),
-        child: SizedBox(
-          height: 54,
-          child: ElevatedButton(
-            onPressed: _isLaunchingCheckout
-                ? null
-                : () => _openApplicantDetails(
-                    context,
-                    service,
-                    isFreeProduct: _shouldUseDirectOrderFlow(_productAmount),
-                    requiredDocuments: _requiredDocuments,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            SizedBox(
+              height: 54,
+              width: double.infinity,
+              child: ElevatedButton(
+                onPressed: _isLaunchingCheckout
+                    ? null
+                    : () => _openApplicantDetails(
+                        context,
+                        service,
+                        isFreeProduct: _shouldUseDirectOrderFlow(_productAmount),
+                        requiredDocuments: _requiredDocuments,
+                      ),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: AppTheme.seedColor,
+                  foregroundColor: Colors.white,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(18),
                   ),
-            style: ElevatedButton.styleFrom(
-              backgroundColor: AppTheme.seedColor,
-              foregroundColor: Colors.white,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(18),
+                ),
+                child: const Text(
+                  'Book Service',
+                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+                ),
               ),
             ),
-            child: const Text(
-              'Book Service',
-              style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+            const SizedBox(height: 10),
+            SizedBox(
+              height: 54,
+              width: double.infinity,
+              child: ElevatedButton.icon(
+                onPressed: _openWhatsAppBooking,
+                icon: const FaIcon(FontAwesomeIcons.whatsapp, size: 20, color: Colors.black,),
+                label: const Text(
+                  'Need help? Connect on whatsapp',
+                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: Colors.black),
+                ),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: Colors.white,
+                  // backgroundColor: const Color(0xFF25D366),
+                  foregroundColor: Colors.white,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(18),
+                  ),
+                ),
+              ),
             ),
-          ),
+          ],
         ),
       ),
       body: Stack(

@@ -1,10 +1,12 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 import 'package:provider/provider.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import 'package:doorsy/app_constants.dart';
 import 'package:doorsy/app_routes.dart';
 import 'package:doorsy/app_logger.dart';
 import 'package:doorsy/app_theme.dart';
@@ -243,6 +245,20 @@ class _HomeTabState extends State<HomeTab> {
   String? _lastSyncedUserId;
   bool _hasRequestedBanners = false;
 
+  Future<void> _openRequestServiceWhatsApp() async {
+    final uri = Uri.tryParse(AppConstants.supportWhatsAppUrl);
+    if (uri == null) {
+      return;
+    }
+
+    final didLaunch = await launchUrl(uri, mode: LaunchMode.externalApplication);
+    if (!didLaunch && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Unable to open WhatsApp right now.')),
+      );
+    }
+  }
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
@@ -479,6 +495,8 @@ class _HomeTabState extends State<HomeTab> {
             ...viewModel.services.map(
               (service) => ServiceTile(service: service),
             ),
+            const SizedBox(height: sectionSpacing),
+            _RequestServiceCard(onRequestService: _openRequestServiceWhatsApp),
           ],
         ],
       ),
@@ -788,6 +806,72 @@ class _HomeSectionHeader extends StatelessWidget {
           ),
         ),
       ],
+    );
+  }
+}
+
+class _RequestServiceCard extends StatelessWidget {
+  const _RequestServiceCard({required this.onRequestService});
+
+  final VoidCallback onRequestService;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(18),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(18),
+        boxShadow: const [
+          BoxShadow(
+            color: AppTheme.cardShadowColor,
+            blurRadius: 14,
+            offset: Offset(0, 6),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text(
+            "Can't find what you need?",
+            style: TextStyle(
+              color: AppTheme.primaryTextColor,
+              fontSize: 18,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+          const SizedBox(height: 8),
+          const Text(
+            'We offer 50+ services not listed here.\nTell us your requirement and we\'ll handle it for you.',
+            style: TextStyle(
+              color: AppTheme.secondaryTextColor,
+              fontSize: 14,
+              height: 1.5,
+            ),
+          ),
+          const SizedBox(height: 14),
+          SizedBox(
+            height: 54,
+            child: ElevatedButton.icon(
+              onPressed: onRequestService,
+              icon: const FaIcon(FontAwesomeIcons.whatsapp, size: 20),
+              label: const Text(
+                'Request Service',
+                style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+              ),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: AppTheme.seedColor,
+                foregroundColor: Colors.white,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(18),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
