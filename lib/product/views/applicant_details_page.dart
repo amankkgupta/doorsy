@@ -892,6 +892,75 @@ class _ApplicantDetailsScreenState extends State<ApplicantDetailsScreen> {
                                 ],
                                 const SizedBox(height: 16),
                                 const Text(
+                                  'Time Slot',
+                                  style: TextStyle(
+                                    color: AppTheme.primaryTextColor,
+                                    fontSize: 15,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                                const SizedBox(height: 8),
+                                InkWell(
+                                  onTap: _selectTimeSlot,
+                                  borderRadius: BorderRadius.circular(16),
+                                  child: Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 16,
+                                      vertical: 14,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: Colors.white,
+                                      borderRadius: BorderRadius.circular(16),
+                                      border: Border.all(
+                                        color: const Color(0xFFDCEBF1),
+                                      ),
+                                    ),
+                                    child: Row(
+                                      children: [
+                                        const Icon(
+                                          Icons.calendar_month_rounded,
+                                          color: AppTheme.seedColor,
+                                          size: 20,
+                                        ),
+                                        const SizedBox(width: 12),
+                                        Expanded(
+                                          child: Text(
+                                            _selectedTimeSlot == null
+                                                ? 'Select Date & Time'
+                                                : '${_selectedTimeSlot!.day}/${_selectedTimeSlot!.month}/${_selectedTimeSlot!.year} at ${TimeOfDay.fromDateTime(_selectedTimeSlot!).format(context)}',
+                                            style: TextStyle(
+                                              color: _selectedTimeSlot == null
+                                                  ? AppTheme.secondaryTextColor
+                                                  : AppTheme.primaryTextColor,
+                                              fontSize: 15,
+                                              fontWeight:
+                                                  _selectedTimeSlot == null
+                                                  ? FontWeight.w500
+                                                  : FontWeight.w600,
+                                            ),
+                                          ),
+                                        ),
+                                        const Icon(
+                                          Icons.chevron_right_rounded,
+                                          color: AppTheme.secondaryTextColor,
+                                          size: 20,
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(height: 8),
+                                const Text(
+                                  'At your selected time slot, please open the chat and send "Hi" so our team can connect with you quickly.',
+                                  style: TextStyle(
+                                    color: AppTheme.secondaryTextColor,
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w500,
+                                    height: 1.35,
+                                  ),
+                                ),
+                                const SizedBox(height: 24),
+                                const Text(
                                   'Documents',
                                   style: TextStyle(
                                     color: AppTheme.primaryTextColor,
@@ -1085,75 +1154,6 @@ class _ApplicantDetailsScreenState extends State<ApplicantDetailsScreen> {
                                   //   ),
                                   // ),
                                 ],
-                                const SizedBox(height: 24),
-                                const Text(
-                                  'Time Slot',
-                                  style: TextStyle(
-                                    color: AppTheme.primaryTextColor,
-                                    fontSize: 15,
-                                    fontWeight: FontWeight.w700,
-                                  ),
-                                ),
-                                const SizedBox(height: 8),
-                                InkWell(
-                                  onTap: _selectTimeSlot,
-                                  borderRadius: BorderRadius.circular(16),
-                                  child: Container(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 16,
-                                      vertical: 14,
-                                    ),
-                                    decoration: BoxDecoration(
-                                      color: Colors.white,
-                                      borderRadius: BorderRadius.circular(16),
-                                      border: Border.all(
-                                        color: const Color(0xFFDCEBF1),
-                                      ),
-                                    ),
-                                    child: Row(
-                                      children: [
-                                        const Icon(
-                                          Icons.calendar_month_rounded,
-                                          color: AppTheme.seedColor,
-                                          size: 20,
-                                        ),
-                                        const SizedBox(width: 12),
-                                        Expanded(
-                                          child: Text(
-                                            _selectedTimeSlot == null
-                                                ? 'Select Date & Time'
-                                                : '${_selectedTimeSlot!.day}/${_selectedTimeSlot!.month}/${_selectedTimeSlot!.year} at ${TimeOfDay.fromDateTime(_selectedTimeSlot!).format(context)}',
-                                            style: TextStyle(
-                                              color: _selectedTimeSlot == null
-                                                  ? AppTheme.secondaryTextColor
-                                                  : AppTheme.primaryTextColor,
-                                              fontSize: 15,
-                                              fontWeight:
-                                                  _selectedTimeSlot == null
-                                                  ? FontWeight.w500
-                                                  : FontWeight.w600,
-                                            ),
-                                          ),
-                                        ),
-                                        const Icon(
-                                          Icons.chevron_right_rounded,
-                                          color: AppTheme.secondaryTextColor,
-                                          size: 20,
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                ),
-                                const SizedBox(height: 8),
-                                const Text(
-                                  'At your selected time slot, please open the chat and send "Hi" so our team can connect with you quickly.',
-                                  style: TextStyle(
-                                    color: AppTheme.secondaryTextColor,
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.w500,
-                                    height: 1.35,
-                                  ),
-                                ),
                               ],
                             ),
                     ),
