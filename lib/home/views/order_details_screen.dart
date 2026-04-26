@@ -4,10 +4,13 @@ import 'package:file_saver/file_saver.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:provider/provider.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'package:doorsy/app_logger.dart';
 import 'package:doorsy/app_theme.dart';
+import 'package:doorsy/home/viewmodels/home_view_model.dart';
+import 'package:doorsy/shared/time_slot_picker.dart';
 
 class OrderDetailsScreen extends StatefulWidget {
   const OrderDetailsScreen({super.key});
@@ -22,6 +25,7 @@ class _OrderDetailsScreenState extends State<OrderDetailsScreen> {
   Future<Map<String, dynamic>>? _orderFuture;
   String? _orderId;
   ScaffoldMessengerState? _scaffoldMessenger;
+  bool _isUpdatingTimeSlot = false;
 
   @override
   void didChangeDependencies() {
@@ -58,6 +62,7 @@ class _OrderDetailsScreenState extends State<OrderDetailsScreen> {
             product_name,
             message,
             status,
+            time_slot,
             first_document_url,
             second_document_name,
             first_document_name,
@@ -106,6 +111,72 @@ class _OrderDetailsScreenState extends State<OrderDetailsScreen> {
     final minute = local.minute.toString().padLeft(2, '0');
     final period = local.hour >= 12 ? 'PM' : 'AM';
     return '${local.day} $month ${local.year}, $hour:$minute $period';
+  }
+
+  DateTime? _parseDateTime(dynamic value) {
+    if (value is! String || value.isEmpty) {
+      return null;
+    }
+
+    return DateTime.tryParse(value)?.toLocal();
+  }
+
+  Future<void> _changeTimeSlot(String orderId, dynamic currentValue) async {
+    if (_isUpdatingTimeSlot) {
+      return;
+    }
+
+    final pickedTimeSlot = await showTimeSlotPicker(
+      context,
+      selectedTimeSlot: _parseDateTime(currentValue),
+    );
+    if (pickedTimeSlot == null || !mounted) {
+      return;
+    }
+
+    setState(() {
+      _isUpdatingTimeSlot = true;
+    });
+
+    try {
+      await Supabase.instance.client
+          .from('orders')
+          .update({'time_slot': pickedTimeSlot.toIso8601String()})
+          .eq('order_id', orderId);
+
+      if (!mounted) {
+        return;
+      }
+
+      setState(() {
+        _orderFuture = _fetchOrderDetails(orderId);
+      });
+      context.read<HomeViewModel>().requestOrdersRefresh();
+      _showSnackBar(
+        const SnackBar(
+          content: Text('Time slot updated'),
+          duration: Duration(seconds: 1),
+        ),
+      );
+    } catch (error) {
+      AppLogger.log('Time slot update failed: $error');
+      if (!mounted) {
+        return;
+      }
+
+      _showSnackBar(
+        const SnackBar(
+          content: Text('Unable to update time slot'),
+          duration: Duration(seconds: 1),
+        ),
+      );
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isUpdatingTimeSlot = false;
+        });
+      }
+    }
   }
 
   Color _statusColor(String status) {
@@ -242,7 +313,8 @@ class _OrderDetailsScreenState extends State<OrderDetailsScreen> {
     final uriExtension = uri.pathSegments.isEmpty
         ? ''
         : uri.pathSegments.last.split('.').last;
-    final hasExtension = uriExtension.isNotEmpty &&
+    final hasExtension =
+        uriExtension.isNotEmpty &&
         uri.pathSegments.isNotEmpty &&
         uri.pathSegments.last.contains('.');
 
@@ -290,9 +362,7 @@ class _OrderDetailsScreenState extends State<OrderDetailsScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Order Details'),
-      ),
+      appBar: AppBar(title: const Text('Order Details')),
       body: FutureBuilder<Map<String, dynamic>>(
         future: _orderFuture,
         builder: (context, snapshot) {
@@ -318,19 +388,26 @@ class _OrderDetailsScreenState extends State<OrderDetailsScreen> {
 
           final order = snapshot.data!;
           final orderId = (order['order_id'] ?? '--').toString();
-          final productName = (order['product_name'] ?? 'Unknown Product').toString();
-          final applicantName =
-              (order['applicant_name'] ?? 'Unknown Applicant').toString();
-          final message = (order['message'] ?? 'No message available').toString();
+          final productName = (order['product_name'] ?? 'Unknown Product')
+              .toString();
+          final applicantName = (order['applicant_name'] ?? 'Unknown Applicant')
+              .toString();
+          final message = (order['message'] ?? 'No message available')
+              .toString();
           final status = (order['status'] ?? 'Applied').toString();
           final createdAt = _formatDate(order['created_at']);
+          final timeSlot = _formatDate(order['time_slot']);
           final phone = (order['phone'] ?? '--').toString();
           final supportPhone = (order['support_phone'] ?? '').toString();
           final isOthers = order['is_others'] == true;
-          final firstDocumentUrl = (order['first_document_url'] ?? '').toString().trim();
+          final firstDocumentUrl = (order['first_document_url'] ?? '')
+              .toString()
+              .trim();
           final firstDocumentName =
               (order['first_document_name'] ?? 'First Document').toString();
-          final secondDocumentUrl = (order['second_document_url'] ?? '').toString().trim();
+          final secondDocumentUrl = (order['second_document_url'] ?? '')
+              .toString()
+              .trim();
           final secondDocumentName =
               (order['second_document_name'] ?? 'Second Document').toString();
           final statusColor = _statusColor(status);
@@ -374,7 +451,10 @@ class _OrderDetailsScreenState extends State<OrderDetailsScreen> {
                       ),
                       const SizedBox(height: 10),
                       Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 7,
+                        ),
                         decoration: BoxDecoration(
                           color: statusColor.withValues(alpha: 0.12),
                           borderRadius: BorderRadius.circular(999),
@@ -410,12 +490,38 @@ class _OrderDetailsScreenState extends State<OrderDetailsScreen> {
                         ),
                       ),
                     ),
-                    _DetailRow(label: 'Created At', value: createdAt),
+                    _DetailRow(label: 'Book Date', value: createdAt),
                     _DetailRow(label: 'Applicant', value: applicantName),
                     _DetailRow(label: 'Phone', value: phone),
                     if (isOthers && supportPhone.isNotEmpty)
                       _DetailRow(label: 'Support Phone', value: supportPhone),
                     _DetailRow(label: 'Message', value: message),
+                    _DetailRow(
+                      label: 'Time Slot',
+                      value: timeSlot,
+                      emphasized: true,
+                      note:
+                          'At your selected time slot, please open the chat and send "Hi" so our team can connect with you quickly.',
+                      trailing: _isUpdatingTimeSlot
+                          ? const SizedBox(
+                              width: 18,
+                              height: 18,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
+                          : InkWell(
+                              borderRadius: BorderRadius.circular(10),
+                              onTap: () =>
+                                  _changeTimeSlot(orderId, order['time_slot']),
+                              child: const Padding(
+                                padding: EdgeInsets.all(2),
+                                child: Icon(
+                                  Icons.edit_calendar_rounded,
+                                  size: 20,
+                                  color: AppTheme.seedColor,
+                                ),
+                              ),
+                            ),
+                    ),
                   ],
                 ),
                 const SizedBox(height: 20),
@@ -433,8 +539,10 @@ class _OrderDetailsScreenState extends State<OrderDetailsScreen> {
                     if (firstDocumentUrl.isNotEmpty)
                       _DocumentDownloadRow(
                         name: firstDocumentName,
-                        onTap: () =>
-                            _downloadDocument(firstDocumentUrl, firstDocumentName),
+                        onTap: () => _downloadDocument(
+                          firstDocumentUrl,
+                          firstDocumentName,
+                        ),
                       ),
                     if (secondDocumentUrl.isNotEmpty)
                       _DocumentDownloadRow(
@@ -488,7 +596,9 @@ class _DetailCard extends StatelessWidget {
         children: List.generate(
           children.length,
           (index) => Padding(
-            padding: EdgeInsets.only(bottom: index == children.length - 1 ? 0 : 12),
+            padding: EdgeInsets.only(
+              bottom: index == children.length - 1 ? 0 : 12,
+            ),
             child: children[index],
           ),
         ),
@@ -502,15 +612,19 @@ class _DetailRow extends StatelessWidget {
     required this.label,
     required this.value,
     this.trailing,
+    this.emphasized = false,
+    this.note,
   });
 
   final String label;
   final String value;
   final Widget? trailing;
+  final bool emphasized;
+  final String? note;
 
   @override
   Widget build(BuildContext context) {
-    return Row(
+    final row = Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         SizedBox(
@@ -532,31 +646,58 @@ class _DetailRow extends StatelessWidget {
               Expanded(
                 child: Text(
                   value,
-                  style: const TextStyle(
+                  style: TextStyle(
                     color: AppTheme.primaryTextColor,
                     fontSize: 14,
-                    fontWeight: FontWeight.w600,
+                    fontWeight: emphasized ? FontWeight.w800 : FontWeight.w600,
                     height: 1.4,
                   ),
                 ),
               ),
-              if (trailing != null) ...[
-                const SizedBox(width: 8),
-                trailing!,
-              ],
+              if (trailing != null) ...[const SizedBox(width: 8), trailing!],
             ],
           ),
         ),
       ],
     );
+
+    if (!emphasized) {
+      return row;
+    }
+
+    final noteText = note;
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      decoration: BoxDecoration(
+        color: AppTheme.seedColor.withValues(alpha: 0.08),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: AppTheme.seedColor.withValues(alpha: 0.22)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          row,
+          if (noteText != null && noteText.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            Text(
+              noteText,
+              style: const TextStyle(
+                color: AppTheme.secondaryTextColor,
+                fontSize: 12,
+                fontWeight: FontWeight.w500,
+                height: 1.35,
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
   }
 }
 
 class _DocumentDownloadRow extends StatelessWidget {
-  const _DocumentDownloadRow({
-    required this.name,
-    required this.onTap,
-  });
+  const _DocumentDownloadRow({required this.name, required this.onTap});
 
   final String name;
   final VoidCallback onTap;

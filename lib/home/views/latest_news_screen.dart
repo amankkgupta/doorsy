@@ -4,12 +4,10 @@ import 'package:url_launcher/url_launcher.dart';
 
 import 'package:doorsy/app_theme.dart';
 import 'package:doorsy/home/models/news_item.dart';
+import 'package:doorsy/shared/refresh_debounce_mixin.dart';
 
 class LatestNewsScreen extends StatefulWidget {
-  const LatestNewsScreen({
-    super.key,
-    this.isTab = false,
-  });
+  const LatestNewsScreen({super.key, this.isTab = false});
 
   final bool isTab;
 
@@ -17,7 +15,8 @@ class LatestNewsScreen extends StatefulWidget {
   State<LatestNewsScreen> createState() => _LatestNewsScreenState();
 }
 
-class _LatestNewsScreenState extends State<LatestNewsScreen> {
+class _LatestNewsScreenState extends State<LatestNewsScreen>
+    with RefreshDebounceMixin<LatestNewsScreen> {
   static const int _pageSize = 10;
 
   final List<NewsItem> _items = [];
@@ -146,9 +145,13 @@ class _LatestNewsScreenState extends State<LatestNewsScreen> {
                     ),
                   ),
                   IconButton(
-                    onPressed: _isInitialLoading || _isLoadingMore
+                    onPressed:
+                        _isInitialLoading ||
+                            _isLoadingMore ||
+                            isRefreshDebouncing
                         ? null
-                        : () => _loadNews(reset: true),
+                        : () =>
+                              runDebouncedRefresh(() => _loadNews(reset: true)),
                     icon: const Icon(
                       Icons.refresh_rounded,
                       color: AppTheme.seedColor,
@@ -259,18 +262,12 @@ class _LatestNewsScreenState extends State<LatestNewsScreen> {
       return content;
     }
 
-    return Scaffold(
-      backgroundColor: const Color(0xFFF3FAFD),
-      body: content,
-    );
+    return Scaffold(backgroundColor: const Color(0xFFF3FAFD), body: content);
   }
 }
 
 class _NewsTile extends StatelessWidget {
-  const _NewsTile({
-    required this.item,
-    required this.onTap,
-  });
+  const _NewsTile({required this.item, required this.onTap});
 
   final NewsItem item;
   final VoidCallback onTap;

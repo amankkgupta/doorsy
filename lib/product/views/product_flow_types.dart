@@ -6,6 +6,7 @@ typedef CreateFreeOrderCallback =
       required bool isMine,
       required String? supportPhone,
       required List<Object?> selectedDocumentIds,
+      required DateTime? timeSlot,
     });
 
 typedef CreatePaidOrderCallback =
@@ -16,6 +17,7 @@ typedef CreatePaidOrderCallback =
       required bool isMine,
       required String? supportPhone,
       required List<Object?> selectedDocumentIds,
+      required DateTime? timeSlot,
     });
 
 typedef StartPaidCheckoutCallback =

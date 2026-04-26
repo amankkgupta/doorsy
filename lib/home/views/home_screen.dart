@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'dart:io';
-import 'dart:typed_data';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
@@ -19,6 +18,7 @@ import 'package:doorsy/payments/payment_gateway_config.dart';
 import 'package:doorsy/payments/payment_flow_coordinator.dart';
 import 'package:doorsy/profile/views/profile_tab.dart';
 import 'package:doorsy/product/views/payment_page.dart';
+import 'package:doorsy/shared/refresh_debounce_mixin.dart';
 import 'package:doorsy/update/app_update_info.dart';
 import 'package:doorsy/update/app_update_service.dart';
 
@@ -167,10 +167,7 @@ class _HomeScreenState extends State<HomeScreen> {
           ),
           content: const Text(
             'Are you sure you want to exit the app?',
-            style: TextStyle(
-              color: AppTheme.secondaryTextColor,
-              height: 1.5,
-            ),
+            style: TextStyle(color: AppTheme.secondaryTextColor, height: 1.5),
           ),
           actionsPadding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
           actions: [
@@ -241,53 +238,54 @@ class _HomeScreenState extends State<HomeScreen> {
           child: Scaffold(
             body: IndexedStack(index: viewModel.currentIndex, children: pages),
             bottomNavigationBar: NavigationBar(
-            height: 76,
-            selectedIndex: viewModel.currentIndex,
-            destinations: [
-              NavigationDestination(
-                icon: Icon(Icons.home_outlined),
-                selectedIcon: Icon(Icons.home_rounded),
-                label: 'Home',
-              ),
-              NavigationDestination(
-                icon: Icon(Icons.assignment_turned_in_outlined),
-                selectedIcon: Icon(Icons.assignment_turned_in_rounded),
-                label: 'Requests',
-              ),
-              NavigationDestination(
-                icon: Badge(
-                  isLabelVisible: viewModel.chatUnreadCount > 0,
-                  label: Text(viewModel.chatUnreadCount.toString()),
-                  child: const Icon(Icons.chat_bubble_outline_rounded),
+              height: 76,
+              selectedIndex: viewModel.currentIndex,
+              destinations: [
+                NavigationDestination(
+                  icon: Icon(Icons.home_outlined),
+                  selectedIcon: Icon(Icons.home_rounded),
+                  label: 'Home',
                 ),
-                selectedIcon: Badge(
-                  isLabelVisible: viewModel.chatUnreadCount > 0,
-                  label: Text(viewModel.chatUnreadCount.toString()),
-                  child: const Icon(Icons.chat_bubble_rounded),
+                NavigationDestination(
+                  icon: Icon(Icons.assignment_turned_in_outlined),
+                  selectedIcon: Icon(Icons.assignment_turned_in_rounded),
+                  label: 'Requests',
                 ),
-                label: 'Chats',
-              ),
-              NavigationDestination(
-                icon: Icon(Icons.assignment_outlined),
-                selectedIcon: Icon(Icons.assignment_rounded),
-                label: 'Orders',
-              ),
-              NavigationDestination(
-                icon: Icon(Icons.person_outline_rounded),
-                selectedIcon: Icon(Icons.person_rounded),
-                label: 'Profile',
-              ),
-            ],
-            onDestinationSelected: (index) {
-              viewModel.updateCurrentIndex(index);
-              if (index == HomeViewModel.chatTabIndex &&
-                  userId != null &&
-                  userId.isNotEmpty) {
-                viewModel.resetChatUnreadCount(userId);
-              }
-            },
+                NavigationDestination(
+                  icon: Badge(
+                    isLabelVisible: viewModel.chatUnreadCount > 0,
+                    label: Text(viewModel.chatUnreadCount.toString()),
+                    child: const Icon(Icons.chat_bubble_outline_rounded),
+                  ),
+                  selectedIcon: Badge(
+                    isLabelVisible: viewModel.chatUnreadCount > 0,
+                    label: Text(viewModel.chatUnreadCount.toString()),
+                    child: const Icon(Icons.chat_bubble_rounded),
+                  ),
+                  label: 'Chats',
+                ),
+                NavigationDestination(
+                  icon: Icon(Icons.assignment_outlined),
+                  selectedIcon: Icon(Icons.assignment_rounded),
+                  label: 'Orders',
+                ),
+                NavigationDestination(
+                  icon: Icon(Icons.person_outline_rounded),
+                  selectedIcon: Icon(Icons.person_rounded),
+                  label: 'Profile',
+                ),
+              ],
+              onDestinationSelected: (index) {
+                viewModel.updateCurrentIndex(index);
+                if (index == HomeViewModel.chatTabIndex &&
+                    userId != null &&
+                    userId.isNotEmpty) {
+                  viewModel.resetChatUnreadCount(userId);
+                }
+              },
+            ),
           ),
-        ));
+        );
       },
     );
   }
@@ -329,7 +327,10 @@ class _HomeTabState extends State<HomeTab> {
       return;
     }
 
-    final didLaunch = await launchUrl(uri, mode: LaunchMode.externalApplication);
+    final didLaunch = await launchUrl(
+      uri,
+      mode: LaunchMode.externalApplication,
+    );
     if (!didLaunch && mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Unable to open WhatsApp right now.')),
@@ -392,9 +393,7 @@ class _HomeTabState extends State<HomeTab> {
                   onPressed: () => _handleNotificationsTap(userId),
                   icon: Badge(
                     isLabelVisible: viewModel.notificationUnreadCount > 0,
-                    label: Text(
-                      viewModel.notificationUnreadCount.toString(),
-                    ),
+                    label: Text(viewModel.notificationUnreadCount.toString()),
                     child: const Icon(
                       Icons.notifications_none_rounded,
                       color: AppTheme.seedColor,
@@ -1179,7 +1178,8 @@ class SupportTab extends StatefulWidget {
   State<SupportTab> createState() => _SupportTabState();
 }
 
-class _SupportTabState extends State<SupportTab> {
+class _SupportTabState extends State<SupportTab>
+    with RefreshDebounceMixin<SupportTab> {
   static const String _documentsBucket = 'documents';
   List<Map<String, dynamic>> _requirements = const [];
   String? _lastUserId;
@@ -1636,13 +1636,15 @@ class _SupportTabState extends State<SupportTab> {
     final fileBytes = await _readFileBytes(selectedFile);
     final storagePath = _buildStoragePath(userId, selectedFile.name);
 
-    await client.storage.from(_documentsBucket).uploadBinary(
-      storagePath,
-      fileBytes,
-      fileOptions: FileOptions(
-        contentType: _contentTypeForFileName(selectedFile.name),
-      ),
-    );
+    await client.storage
+        .from(_documentsBucket)
+        .uploadBinary(
+          storagePath,
+          fileBytes,
+          fileOptions: FileOptions(
+            contentType: _contentTypeForFileName(selectedFile.name),
+          ),
+        );
 
     final vaultResponse = await client
         .from('vault')
@@ -2113,9 +2115,11 @@ class _SupportTabState extends State<SupportTab> {
                     ),
                   ),
                   IconButton(
-                    onPressed: _isLoading
+                    onPressed: _isLoading || isRefreshDebouncing
                         ? null
-                        : () => _loadRequirements(userId),
+                        : () => runDebouncedRefresh(
+                            () => _loadRequirements(userId),
+                          ),
                     icon: const Icon(
                       Icons.refresh_rounded,
                       color: AppTheme.seedColor,
@@ -2370,7 +2374,7 @@ class ChatTab extends StatefulWidget {
   State<ChatTab> createState() => _ChatTabState();
 }
 
-class _ChatTabState extends State<ChatTab> {
+class _ChatTabState extends State<ChatTab> with RefreshDebounceMixin<ChatTab> {
   static const int _pageSize = 10;
 
   final TextEditingController _messageController = TextEditingController();
@@ -2748,9 +2752,11 @@ class _ChatTabState extends State<ChatTab> {
                     ),
                   ),
                   IconButton(
-                    onPressed: _isLoading
+                    onPressed: _isLoading || isRefreshDebouncing
                         ? null
-                        : () => _loadMessages(userId, reset: true),
+                        : () => runDebouncedRefresh(
+                            () => _loadMessages(userId, reset: true),
+                          ),
                     icon: const Icon(
                       Icons.refresh_rounded,
                       color: AppTheme.seedColor,
@@ -3055,7 +3061,8 @@ class OrdersTab extends StatefulWidget {
   State<OrdersTab> createState() => _OrdersTabState();
 }
 
-class _OrdersTabState extends State<OrdersTab> {
+class _OrdersTabState extends State<OrdersTab>
+    with RefreshDebounceMixin<OrdersTab> {
   static const int _pageSize = 5;
 
   final List<Map<String, dynamic>> _orders = [];
@@ -3091,7 +3098,7 @@ class _OrdersTabState extends State<OrdersTab> {
     final response = await Supabase.instance.client
         .from('orders')
         .select(
-          'order_id, product_name, applicant_name, status, created_at, message',
+          'order_id, product_name, applicant_name, status, created_at, time_slot, message',
         )
         .eq('user_id', userId)
         .range(from, to)
@@ -3230,9 +3237,14 @@ class _OrdersTabState extends State<OrdersTab> {
                     ),
                   ),
                   IconButton(
-                    onPressed: _isInitialLoading || _isLoadingMore
+                    onPressed:
+                        _isInitialLoading ||
+                            _isLoadingMore ||
+                            isRefreshDebouncing
                         ? null
-                        : () => _loadOrders(userId, reset: true),
+                        : () => runDebouncedRefresh(
+                            () => _loadOrders(userId, reset: true),
+                          ),
                     icon: const Icon(
                       Icons.refresh_rounded,
                       color: AppTheme.seedColor,
@@ -3410,6 +3422,7 @@ class _OrderTile extends StatelessWidget {
         .toString();
     final status = (order['status'] ?? 'Applied').toString();
     final createdAt = _formatDate(order['created_at']);
+    final timeSlot = _formatDate(order['time_slot']);
     final message = (order['message'] ?? 'No message available').toString();
     final statusColor = _statusColor(status);
     final hasErrorMessage = message.contains('!');
@@ -3483,12 +3496,20 @@ class _OrderTile extends StatelessWidget {
               const SizedBox(height: 14),
               _OrderDetailRow(label: 'Applicant', value: applicantName),
               const SizedBox(height: 8),
-              _OrderDetailRow(label: 'Created At', value: createdAt),
+              _OrderDetailRow(label: 'Book Date', value: createdAt),
               const SizedBox(height: 8),
               _OrderDetailRow(
                 label: 'Message',
                 value: message,
                 highlight: hasErrorMessage,
+              ),
+              const SizedBox(height: 8),
+              _OrderDetailRow(
+                label: 'Time Slot',
+                value: timeSlot,
+                emphasized: true,
+                note:
+                    'At your selected time slot, please open the chat and send "Hi" so our team can connect with you quickly.',
               ),
               const SizedBox(height: 6),
               Center(
@@ -3520,15 +3541,19 @@ class _OrderDetailRow extends StatelessWidget {
     required this.label,
     required this.value,
     this.highlight = false,
+    this.emphasized = false,
+    this.note,
   });
 
   final String label;
   final String value;
   final bool highlight;
+  final bool emphasized;
+  final String? note;
 
   @override
   Widget build(BuildContext context) {
-    return Row(
+    final row = Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         SizedBox(
@@ -3551,12 +3576,47 @@ class _OrderDetailRow extends StatelessWidget {
                   ? const Color(0xFFD24B4B)
                   : AppTheme.primaryTextColor,
               fontSize: 14,
-              fontWeight: highlight ? FontWeight.w700 : FontWeight.w600,
+              fontWeight: highlight || emphasized
+                  ? FontWeight.w800
+                  : FontWeight.w600,
               height: 1.4,
             ),
           ),
         ),
       ],
+    );
+
+    if (!emphasized) {
+      return row;
+    }
+
+    final noteText = note;
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      decoration: BoxDecoration(
+        color: AppTheme.seedColor.withValues(alpha: 0.08),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: AppTheme.seedColor.withValues(alpha: 0.22)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          row,
+          if (noteText != null && noteText.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            Text(
+              noteText,
+              style: const TextStyle(
+                color: AppTheme.secondaryTextColor,
+                fontSize: 12,
+                fontWeight: FontWeight.w500,
+                height: 1.35,
+              ),
+            ),
+          ],
+        ],
+      ),
     );
   }
 }

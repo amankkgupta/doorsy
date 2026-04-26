@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'package:doorsy/app_theme.dart';
+import 'package:doorsy/shared/refresh_debounce_mixin.dart';
 
 class DocumentsScreen extends StatefulWidget {
   const DocumentsScreen({
@@ -22,7 +23,8 @@ class DocumentsScreen extends StatefulWidget {
   State<DocumentsScreen> createState() => _DocumentsScreenState();
 }
 
-class _DocumentsScreenState extends State<DocumentsScreen> {
+class _DocumentsScreenState extends State<DocumentsScreen>
+    with RefreshDebounceMixin<DocumentsScreen> {
   static const String _documentsBucket = 'documents';
   static String? _cachedUserId;
   static List<Map<String, dynamic>> _cachedDocuments = const [];
@@ -82,7 +84,7 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
     try {
       final response = await Supabase.instance.client
           .from('vault')
-          .select('id, name, value')
+          .select('id, name, value, type')
           .eq('user_id', userId);
 
       if (!mounted) {
@@ -196,7 +198,33 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
     }
   }
 
-  Future<void> _showAddVaultDialog({required bool isFileUpload}) async {
+  bool _isImageDocument(Map<String, dynamic> document) {
+    final type = (document['type'] ?? '').toString().toLowerCase();
+    if (type == 'text') {
+      return false;
+    }
+
+    final name = (document['name'] ?? '').toString().toLowerCase();
+    final value = (document['value'] ?? '').toString().toLowerCase();
+    return name.endsWith('.jpg') ||
+        name.endsWith('.jpeg') ||
+        name.endsWith('.png') ||
+        name.endsWith('.webp') ||
+        value.endsWith('.jpg') ||
+        value.endsWith('.jpeg') ||
+        value.endsWith('.png') ||
+        value.endsWith('.webp');
+  }
+
+  IconData _documentTypeIcon(Map<String, dynamic> document) {
+    if (_isImageDocument(document)) {
+      return Icons.image_outlined;
+    }
+
+    return Icons.article_outlined;
+  }
+
+  Future<void> _showAddVaultDialog() async {
     final userId = Supabase.instance.client.auth.currentUser?.id;
     if (userId == null || userId.isEmpty) {
       return;
@@ -213,18 +241,20 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
       context: context,
       barrierDismissible: false,
       builder: (dialogContext) {
+        bool isFileUpload = true;
         return StatefulBuilder(
           builder: (context, setDialogState) {
             Future<void> handleSubmit() async {
               final name = nameController.text.trim();
               final textValue = textController.text.trim();
 
-              if (name.isEmpty) {
-                setDialogState(() {
-                  errorMessage =
-                      'Please enter a ${isFileUpload ? 'file' : 'text'} name.';
-                });
-                return;
+              String finalName = name;
+              if (finalName.isEmpty) {
+                if (isFileUpload && selectedFile != null) {
+                  finalName = selectedFile!.name;
+                } else {
+                  finalName = 'Text Document';
+                }
               }
 
               if (isFileUpload && selectedFile == null) {
@@ -273,7 +303,7 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
 
                 await Supabase.instance.client.from('vault').insert({
                   'user_id': userId,
-                  'name': name,
+                  'name': finalName,
                   'value': value,
                   'type': isFileUpload ? 'file' : 'text',
                 });
@@ -331,12 +361,55 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
                         fontWeight: FontWeight.w700,
                       ),
                     ),
-                    const SizedBox(height: 18),
+                    const SizedBox(height: 14),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: RadioListTile<bool>(
+                            value: true,
+                            groupValue: isFileUpload,
+                            onChanged: isSubmitting
+                                ? null
+                                : (value) {
+                                    if (value != null) {
+                                      setDialogState(() {
+                                        isFileUpload = value;
+                                      });
+                                    }
+                                  },
+                            title: const Text('File'),
+                            contentPadding: EdgeInsets.zero,
+                            dense: true,
+                          ),
+                        ),
+                        Expanded(
+                          child: RadioListTile<bool>(
+                            value: false,
+                            groupValue: isFileUpload,
+                            onChanged: isSubmitting
+                                ? null
+                                : (value) {
+                                    if (value != null) {
+                                      setDialogState(() {
+                                        isFileUpload = value;
+                                      });
+                                    }
+                                  },
+                            title: const Text('Text'),
+                            contentPadding: EdgeInsets.zero,
+                            dense: true,
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 14),
                     TextField(
                       controller: nameController,
                       textInputAction: TextInputAction.next,
                       decoration: InputDecoration(
-                        labelText: isFileUpload ? 'File Name' : 'Text Name',
+                        labelText: isFileUpload
+                            ? 'File Name (Optional)'
+                            : 'Text Name (Optional)',
                         filled: true,
                         fillColor: const Color(0xFFF4FAFC),
                         border: OutlineInputBorder(
@@ -630,49 +703,35 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
         title: const Text('Secure Vault'),
         actions: [
           IconButton(
-            onPressed: _isLoading
+            onPressed: _isLoading || isRefreshDebouncing
                 ? null
-                : () => _loadDocuments(forceRefresh: true),
+                : () => runDebouncedRefresh(
+                    () => _loadDocuments(forceRefresh: true),
+                  ),
             icon: const Icon(Icons.refresh_rounded),
             tooltip: 'Refresh vault',
           ),
         ],
       ),
-      bottomNavigationBar: SafeArea(
-        minimum: const EdgeInsets.fromLTRB(20, 12, 20, 20),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Row(
-              children: [
-                Expanded(
-                  child: SizedBox(
-                    height: 52,
-                    child: OutlinedButton(
-                      onPressed: () => _showAddVaultDialog(isFileUpload: false),
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: AppTheme.seedColor,
-                        side: const BorderSide(color: AppTheme.seedColor),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(18),
-                        ),
-                      ),
-                      child: const Text(
-                        'Upload Text',
-                        style: TextStyle(
-                          fontSize: 15,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: SizedBox(
+      floatingActionButton: FloatingActionButton(
+        onPressed: _showAddVaultDialog,
+        backgroundColor: AppTheme.seedColor,
+        foregroundColor: Colors.white,
+        child: const Icon(Icons.add_rounded),
+      ),
+      bottomNavigationBar: widget.selectionMode
+          ? SafeArea(
+              minimum: const EdgeInsets.fromLTRB(20, 12, 20, 20),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  SizedBox(
+                    width: double.infinity,
                     height: 52,
                     child: ElevatedButton(
-                      onPressed: () => _showAddVaultDialog(isFileUpload: true),
+                      onPressed: _selectedDocumentIds.isEmpty
+                          ? null
+                          : _submitSelection,
                       style: ElevatedButton.styleFrom(
                         backgroundColor: AppTheme.seedColor,
                         foregroundColor: Colors.white,
@@ -680,51 +739,23 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
                           borderRadius: BorderRadius.circular(18),
                         ),
                       ),
-                      child: const Text(
-                        'Upload File',
-                        style: TextStyle(
+                      child: Text(
+                        widget.singleSelection
+                            ? 'Select'
+                            : _selectedDocumentIds.isEmpty
+                            ? 'Select'
+                            : 'Select (${_selectedDocumentIds.length})',
+                        style: const TextStyle(
                           fontSize: 15,
                           fontWeight: FontWeight.w700,
                         ),
                       ),
                     ),
                   ),
-                ),
-              ],
-            ),
-            if (widget.selectionMode) ...[
-              const SizedBox(height: 12),
-              SizedBox(
-                width: double.infinity,
-                height: 52,
-                child: ElevatedButton(
-                  onPressed: _selectedDocumentIds.isEmpty
-                      ? null
-                      : _submitSelection,
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: AppTheme.seedColor,
-                    foregroundColor: Colors.white,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(18),
-                    ),
-                  ),
-                  child: Text(
-                    widget.singleSelection
-                        ? 'Select'
-                        : _selectedDocumentIds.isEmpty
-                        ? 'Select'
-                        : 'Select (${_selectedDocumentIds.length})',
-                    style: const TextStyle(
-                      fontSize: 15,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                ),
+                ],
               ),
-            ],
-          ],
-        ),
-      ),
+            )
+          : null,
       body: SafeArea(
         child: Builder(
           builder: (context) {
@@ -755,7 +786,7 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
                   child: Text(
                     widget.selectionMode
                         ? 'No vault items available to select yet.'
-                        : 'No vault items available yet. Use the buttons below to add one.',
+                        : 'No vault items available yet. Use the + button to add one.',
                     style: const TextStyle(
                       color: AppTheme.secondaryTextColor,
                       fontSize: 15,
@@ -773,6 +804,7 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
                 final document = _documents[index];
                 final documentName = (document['name'] ?? 'Document')
                     .toString();
+                final documentIcon = _documentTypeIcon(document);
                 final isSelected = _selectedDocumentIds.contains(
                   document['id'],
                 );
@@ -803,10 +835,20 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
                             padding: const EdgeInsets.symmetric(vertical: 6),
                             child: Row(
                               children: [
-                                const Icon(
-                                  Icons.insert_drive_file_outlined,
-                                  color: AppTheme.seedColor,
-                                  size: 22,
+                                Container(
+                                  width: 38,
+                                  height: 38,
+                                  decoration: BoxDecoration(
+                                    color: AppTheme.seedColor.withValues(
+                                      alpha: 0.1,
+                                    ),
+                                    borderRadius: BorderRadius.circular(14),
+                                  ),
+                                  child: Icon(
+                                    documentIcon,
+                                    color: AppTheme.seedColor,
+                                    size: 22,
+                                  ),
                                 ),
                                 const SizedBox(width: 12),
                                 Expanded(

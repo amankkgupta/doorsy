@@ -120,6 +120,7 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
     required bool isMine,
     required String? supportPhone,
     required num fee,
+    required DateTime? timeSlot,
     String? transactionId,
   }) async {
     try {
@@ -134,6 +135,9 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
         'support_phone': isMine ? null : supportPhone,
         'fee': fee,
       };
+      if (timeSlot != null) {
+        payload['time_slot'] = timeSlot.toIso8601String();
+      }
       if (transactionId != null && transactionId.trim().isNotEmpty) {
         payload['transaction_id'] = transactionId;
       }
@@ -480,6 +484,7 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
                 required isMine,
                 required supportPhone,
                 required selectedDocumentIds,
+                required timeSlot,
               }) async {
                 final orderId = await _createAppOrder(
                   userId: userId,
@@ -489,6 +494,7 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
                   isMine: isMine,
                   supportPhone: supportPhone,
                   fee: _parsedFee(_productAmount),
+                  timeSlot: timeSlot,
                 );
 
                 await _linkVaultDocumentsToOrder(
@@ -509,6 +515,7 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
                 required isMine,
                 required supportPhone,
                 required selectedDocumentIds,
+                required timeSlot,
               }) async {
                 final orderId = await _createAppOrder(
                   userId: userId,
@@ -518,6 +525,7 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
                   isMine: isMine,
                   supportPhone: supportPhone,
                   fee: _parsedFee(_productAmount),
+                  timeSlot: timeSlot,
                 );
 
                 await _linkVaultDocumentsToOrder(

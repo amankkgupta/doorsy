@@ -5,6 +5,7 @@ import 'package:url_launcher/url_launcher.dart';
 import 'package:doorsy/app_theme.dart';
 import 'package:doorsy/auth/viewmodels/auth_view_model.dart';
 import 'package:doorsy/home/models/notification_item.dart';
+import 'package:doorsy/shared/refresh_debounce_mixin.dart';
 import 'package:provider/provider.dart';
 
 class NotificationsScreen extends StatefulWidget {
@@ -14,7 +15,8 @@ class NotificationsScreen extends StatefulWidget {
   State<NotificationsScreen> createState() => _NotificationsScreenState();
 }
 
-class _NotificationsScreenState extends State<NotificationsScreen> {
+class _NotificationsScreenState extends State<NotificationsScreen>
+    with RefreshDebounceMixin<NotificationsScreen> {
   static const int _pageSize = 12;
 
   final List<NotificationItem> _items = [];
@@ -172,9 +174,14 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                       ),
                     ),
                     IconButton(
-                      onPressed: _isInitialLoading || _isLoadingMore
+                      onPressed:
+                          _isInitialLoading ||
+                              _isLoadingMore ||
+                              isRefreshDebouncing
                           ? null
-                          : () => _loadNotifications(reset: true),
+                          : () => runDebouncedRefresh(
+                              () => _loadNotifications(reset: true),
+                            ),
                       icon: const Icon(
                         Icons.refresh_rounded,
                         color: AppTheme.seedColor,
