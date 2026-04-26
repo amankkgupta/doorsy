@@ -2382,6 +2382,9 @@ class _ChatTabState extends State<ChatTab> with RefreshDebounceMixin<ChatTab> {
   final List<Map<String, dynamic>> _messages = [];
   String? _lastUserId;
   int? _lastIndex;
+  String? _conversationId;
+  String? _subscribedConversationId;
+  RealtimeChannel? _chatChannel;
   bool _hasLoadedInSession = false;
   bool _isLoading = false;
   bool _isLoadingMore = false;
@@ -2408,17 +2411,12 @@ class _ChatTabState extends State<ChatTab> with RefreshDebounceMixin<ChatTab> {
     }
   }
 
-  Future<List<Map<String, dynamic>>> _fetchMessages(
-    String userId, {
+  Future<List<Map<String, dynamic>>> _fetchMessagesPage(
+    String conversationId, {
     required int from,
     required int to,
   }) async {
     try {
-      final conversationId = await _fetchConversationId(userId);
-      if (conversationId == null) {
-        return const <Map<String, dynamic>>[];
-      }
-
       final response = await Supabase.instance.client
           .from('chats')
           .select('message_id, conversation_id, message, sender_id, created_at')
@@ -2431,6 +2429,86 @@ class _ChatTabState extends State<ChatTab> with RefreshDebounceMixin<ChatTab> {
       AppLogger.log('Chat fetch failed: $error');
       rethrow;
     }
+  }
+
+  String _messageId(Map<String, dynamic> message) {
+    return (message['message_id'] ?? '').toString();
+  }
+
+  bool _hasMessage(String messageId) {
+    if (messageId.isEmpty) {
+      return false;
+    }
+
+    return _messages.any((message) => _messageId(message) == messageId);
+  }
+
+  void _appendMessage(Map<String, dynamic> message) {
+    final messageId = _messageId(message);
+    if (_hasMessage(messageId)) {
+      return;
+    }
+
+    setState(() {
+      _messages.add(message);
+    });
+    _scrollToBottom();
+  }
+
+  Future<void> _removeChatChannel() async {
+    final channel = _chatChannel;
+    _chatChannel = null;
+    _subscribedConversationId = null;
+
+    if (channel == null) {
+      return;
+    }
+
+    try {
+      await Supabase.instance.client.removeChannel(channel);
+    } catch (error) {
+      AppLogger.log('Chat realtime channel remove failed: $error');
+    }
+  }
+
+  void _subscribeToChat(String conversationId) {
+    if (_subscribedConversationId == conversationId) {
+      return;
+    }
+
+    unawaited(_removeChatChannel());
+    _subscribedConversationId = conversationId;
+    _chatChannel = Supabase.instance.client
+        .channel('chat_$conversationId')
+        .onPostgresChanges(
+          event: PostgresChangeEvent.insert,
+          schema: 'public',
+          table: 'chats',
+          filter: PostgresChangeFilter(
+            type: PostgresChangeFilterType.eq,
+            column: 'conversation_id',
+            value: conversationId,
+          ),
+          callback: (payload) {
+            if (!mounted) {
+              return;
+            }
+
+            final message = Map<String, dynamic>.from(payload.newRecord);
+            if ((message['conversation_id'] ?? '').toString() !=
+                conversationId) {
+              return;
+            }
+
+            _appendMessage(message);
+          },
+        )
+        .subscribe((status, error) {
+          AppLogger.log(
+            'Chat realtime $conversationId status: $status'
+            '${error == null ? '' : ', error: $error'}',
+          );
+        });
   }
 
   Future<void> _loadMessages(String userId, {bool reset = false}) async {
@@ -2457,9 +2535,27 @@ class _ChatTabState extends State<ChatTab> with RefreshDebounceMixin<ChatTab> {
     }
 
     try {
+      final conversationId =
+          _conversationId ?? await _fetchConversationId(userId);
+      _conversationId = conversationId;
+      if (conversationId == null) {
+        if (reset && mounted) {
+          setState(() {
+            _messages.clear();
+            _hasMoreMessages = false;
+          });
+        }
+        return;
+      }
+
+      _subscribeToChat(conversationId);
       final from = _messages.length;
       final to = from + _pageSize - 1;
-      final items = await _fetchMessages(userId, from: from, to: to);
+      final items = await _fetchMessagesPage(
+        conversationId,
+        from: from,
+        to: to,
+      );
       if (!mounted) {
         return;
       }
@@ -2512,7 +2608,13 @@ class _ChatTabState extends State<ChatTab> with RefreshDebounceMixin<ChatTab> {
         .maybeSingle();
 
     if (existingConversation != null) {
-      return Map<String, dynamic>.from(existingConversation);
+      final conversation = Map<String, dynamic>.from(existingConversation);
+      final conversationId = (conversation['conversation_id'] ?? '').toString();
+      if (conversationId.isNotEmpty) {
+        _conversationId = conversationId;
+        _subscribeToChat(conversationId);
+      }
+      return conversation;
     }
 
     final createdConversation = await Supabase.instance.client
@@ -2526,7 +2628,13 @@ class _ChatTabState extends State<ChatTab> with RefreshDebounceMixin<ChatTab> {
         .select('conversation_id, support_unread')
         .single();
 
-    return Map<String, dynamic>.from(createdConversation);
+    final conversation = Map<String, dynamic>.from(createdConversation);
+    final conversationId = (conversation['conversation_id'] ?? '').toString();
+    if (conversationId.isNotEmpty) {
+      _conversationId = conversationId;
+      _subscribeToChat(conversationId);
+    }
+    return conversation;
   }
 
   Future<void> _updateConversationAfterSend(
@@ -2602,7 +2710,7 @@ class _ChatTabState extends State<ChatTab> with RefreshDebounceMixin<ChatTab> {
             'sender_id': userId,
             'message': message,
           })
-          .select('message_id')
+          .select('message_id, conversation_id, message, sender_id, created_at')
           .single();
 
       final messageId = (insertedMessage['message_id'] ?? '').toString();
@@ -2620,16 +2728,7 @@ class _ChatTabState extends State<ChatTab> with RefreshDebounceMixin<ChatTab> {
       }
 
       _messageController.clear();
-      setState(() {
-        _messages.add({
-          'message_id': 'local_${DateTime.now().millisecondsSinceEpoch}',
-          'conversation_id': conversationId,
-          'message': message,
-          'sender_id': userId,
-          'created_at': DateTime.now().toIso8601String(),
-        });
-      });
-      _scrollToBottom();
+      _appendMessage(Map<String, dynamic>.from(insertedMessage));
     } catch (error) {
       AppLogger.log('Chat send failed: $error');
       if (!mounted) {
@@ -2652,6 +2751,7 @@ class _ChatTabState extends State<ChatTab> with RefreshDebounceMixin<ChatTab> {
 
   @override
   void dispose() {
+    unawaited(_removeChatChannel());
     _messageController.dispose();
     _scrollController.dispose();
     super.dispose();
@@ -2683,6 +2783,8 @@ class _ChatTabState extends State<ChatTab> with RefreshDebounceMixin<ChatTab> {
       _messages.clear();
       _lastUserId = null;
       _lastIndex = homeViewModel.currentIndex;
+      _conversationId = null;
+      unawaited(_removeChatChannel());
       _hasLoadedInSession = false;
       _isLoading = false;
       _isLoadingMore = false;
@@ -2699,10 +2801,12 @@ class _ChatTabState extends State<ChatTab> with RefreshDebounceMixin<ChatTab> {
     if (_lastUserId != userId) {
       _messages.clear();
       _error = null;
+      _conversationId = null;
       _hasLoadedInSession = false;
       _hasMoreMessages = true;
       _hasResetUnreadForActiveSession = false;
       _lastUserId = userId;
+      unawaited(_removeChatChannel());
     }
 
     final isChatActive =

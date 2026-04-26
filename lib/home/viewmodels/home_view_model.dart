@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -45,7 +47,9 @@ class HomeViewModel extends ChangeNotifier {
   String? _loadedProductsForUserId;
   String? _pendingProductsForUserId;
   String? _loadedChatUnreadForUserId;
+  String? _subscribedChatUnreadForUserId;
   String? _loadedNotificationUnreadForUserId;
+  RealtimeChannel? _chatUnreadChannel;
   Future<void> Function()? _ordersRefreshAction;
 
   int get currentIndex => _currentIndex;
@@ -53,7 +57,8 @@ class HomeViewModel extends ChangeNotifier {
   bool get isLoadingNews => _isLoadingNews;
   bool get isLoadingBanners => _isLoadingBanners;
   bool get isLoadingChatUnreadCount => _isLoadingChatUnreadCount;
-  bool get isLoadingNotificationUnreadCount => _isLoadingNotificationUnreadCount;
+  bool get isLoadingNotificationUnreadCount =>
+      _isLoadingNotificationUnreadCount;
   String? get productsError => _productsError;
   String? get newsError => _newsError;
   String? get bannersError => _bannersError;
@@ -259,8 +264,66 @@ class HomeViewModel extends ChangeNotifier {
     }
   }
 
+  void _updateChatUnreadFromRecord(Map<String, dynamic> record) {
+    final unreadCount =
+        int.tryParse((record['user_unread'] ?? 0).toString()) ?? 0;
+    if (_chatUnreadCount == unreadCount) {
+      return;
+    }
+
+    _chatUnreadCount = unreadCount;
+    notifyListeners();
+  }
+
+  Future<void> _removeChatUnreadChannel() async {
+    final channel = _chatUnreadChannel;
+    _chatUnreadChannel = null;
+    _subscribedChatUnreadForUserId = null;
+
+    if (channel == null) {
+      return;
+    }
+
+    try {
+      await Supabase.instance.client.removeChannel(channel);
+    } catch (error) {
+      AppLogger.log('Chat unread realtime channel remove failed: $error');
+    }
+  }
+
+  void _subscribeChatUnread(String userId) {
+    if (userId.isEmpty || _subscribedChatUnreadForUserId == userId) {
+      return;
+    }
+
+    unawaited(_removeChatUnreadChannel());
+    _subscribedChatUnreadForUserId = userId;
+    _chatUnreadChannel = Supabase.instance.client
+        .channel('chat_unread_$userId')
+        .onPostgresChanges(
+          event: PostgresChangeEvent.update,
+          schema: 'public',
+          table: 'conversations',
+          filter: PostgresChangeFilter(
+            type: PostgresChangeFilterType.eq,
+            column: 'user_id',
+            value: userId,
+          ),
+          callback: (payload) {
+            _updateChatUnreadFromRecord(payload.newRecord);
+          },
+        )
+        .subscribe((status, error) {
+          AppLogger.log(
+            'Chat unread realtime $userId status: $status'
+            '${error == null ? '' : ', error: $error'}',
+          );
+        });
+  }
+
   Future<void> syncChatUnreadCount(String? userId) async {
     if (userId == null || userId.isEmpty) {
+      unawaited(_removeChatUnreadChannel());
       if (_chatUnreadCount != 0 || _loadedChatUnreadForUserId != null) {
         _chatUnreadCount = 0;
         _loadedChatUnreadForUserId = null;
@@ -268,6 +331,8 @@ class HomeViewModel extends ChangeNotifier {
       }
       return;
     }
+
+    _subscribeChatUnread(userId);
 
     if (_loadedChatUnreadForUserId == userId || _isLoadingChatUnreadCount) {
       return;
@@ -378,5 +443,11 @@ class HomeViewModel extends ChangeNotifier {
 
   void clearOrdersRefreshAction() {
     _ordersRefreshAction = null;
+  }
+
+  @override
+  void dispose() {
+    unawaited(_removeChatUnreadChannel());
+    super.dispose();
   }
 }
