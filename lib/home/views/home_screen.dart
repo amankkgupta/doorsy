@@ -150,6 +150,48 @@ class _HomeScreenState extends State<HomeScreen> {
     }
   }
 
+  Future<bool?> _showExitDialog() async {
+    return showDialog<bool>(
+      context: context,
+      builder: (dialogContext) {
+        return AlertDialog(
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(28),
+          ),
+          title: const Text(
+            'Exit App',
+            style: TextStyle(
+              color: AppTheme.primaryTextColor,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+          content: const Text(
+            'Are you sure you want to exit the app?',
+            style: TextStyle(
+              color: AppTheme.secondaryTextColor,
+              height: 1.5,
+            ),
+          ),
+          actionsPadding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(true),
+              child: const Text('Exit'),
+            ),
+            ElevatedButton(
+              onPressed: () => Navigator.of(dialogContext).pop(false),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: AppTheme.seedColor,
+                foregroundColor: Colors.white,
+              ),
+              child: const Text('Cancel'),
+            ),
+          ],
+        );
+      },
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return Consumer2<HomeViewModel, AuthViewModel>(
@@ -185,9 +227,20 @@ class _HomeScreenState extends State<HomeScreen> {
           const ProfileTab(),
         ];
 
-        return Scaffold(
-          body: IndexedStack(index: viewModel.currentIndex, children: pages),
-          bottomNavigationBar: NavigationBar(
+        return PopScope(
+          canPop: false,
+          onPopInvokedWithResult: (didPop, result) async {
+            if (didPop) {
+              return;
+            }
+            final shouldExit = await _showExitDialog();
+            if (shouldExit == true) {
+              SystemNavigator.pop();
+            }
+          },
+          child: Scaffold(
+            body: IndexedStack(index: viewModel.currentIndex, children: pages),
+            bottomNavigationBar: NavigationBar(
             height: 76,
             selectedIndex: viewModel.currentIndex,
             destinations: [
@@ -234,7 +287,7 @@ class _HomeScreenState extends State<HomeScreen> {
               }
             },
           ),
-        );
+        ));
       },
     );
   }
