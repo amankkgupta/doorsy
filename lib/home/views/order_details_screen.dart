@@ -180,7 +180,7 @@ class _OrderDetailsScreenState extends State<OrderDetailsScreen> {
   }
 
   Color _statusColor(String status) {
-    switch (status.toLowerCase()) {
+    switch (status.trim().toLowerCase()) {
       case 'completed':
         return const Color(0xFF239D55);
       case 'rejected':
@@ -189,10 +189,33 @@ class _OrderDetailsScreenState extends State<OrderDetailsScreen> {
         return const Color(0xFF9C6ADE);
       case 'in progress':
       case 'in_progress':
+      case 'action needed':
+      case 'action_needed':
         return const Color(0xFFE39A22);
       case 'applied':
       default:
         return AppTheme.seedColor;
+    }
+  }
+
+  String _formatStatus(String status) {
+    switch (status.trim().toLowerCase()) {
+      case 'in_progress':
+      case 'in progress':
+        return 'In Progress';
+      case 'applied':
+        return 'Applied';
+      case 'completed':
+        return 'Completed';
+      case 'rejected':
+        return 'Rejected';
+      case 'refunded':
+        return 'Refunded';
+      case 'action_needed':
+      case 'action needed':
+        return 'Action Needed';
+      default:
+        return status;
     }
   }
 
@@ -395,6 +418,7 @@ class _OrderDetailsScreenState extends State<OrderDetailsScreen> {
           final message = (order['message'] ?? 'No message available')
               .toString();
           final status = (order['status'] ?? 'Applied').toString();
+          final displayStatus = _formatStatus(status);
           final createdAt = _formatDate(order['created_at']);
           final timeSlot = _formatDate(order['time_slot']);
           final phone = (order['phone'] ?? '--').toString();
@@ -449,25 +473,6 @@ class _OrderDetailsScreenState extends State<OrderDetailsScreen> {
                           fontWeight: FontWeight.w800,
                         ),
                       ),
-                      const SizedBox(height: 10),
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 12,
-                          vertical: 7,
-                        ),
-                        decoration: BoxDecoration(
-                          color: statusColor.withValues(alpha: 0.12),
-                          borderRadius: BorderRadius.circular(999),
-                        ),
-                        child: Text(
-                          status,
-                          style: TextStyle(
-                            color: statusColor,
-                            fontSize: 12,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                      ),
                     ],
                   ),
                 ),
@@ -488,6 +493,14 @@ class _OrderDetailsScreenState extends State<OrderDetailsScreen> {
                             color: AppTheme.seedColor,
                           ),
                         ),
+                      ),
+                    ),
+                    _DetailRow(
+                      label: 'Status',
+                      value: displayStatus,
+                      valueWidget: _StatusBadge(
+                        status: displayStatus,
+                        color: statusColor,
                       ),
                     ),
                     _DetailRow(label: 'Book Date', value: createdAt),
@@ -614,6 +627,7 @@ class _DetailRow extends StatelessWidget {
     this.trailing,
     this.emphasized = false,
     this.note,
+    this.valueWidget,
   });
 
   final String label;
@@ -621,6 +635,7 @@ class _DetailRow extends StatelessWidget {
   final Widget? trailing;
   final bool emphasized;
   final String? note;
+  final Widget? valueWidget;
 
   @override
   Widget build(BuildContext context) {
@@ -644,15 +659,19 @@ class _DetailRow extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Expanded(
-                child: Text(
-                  value,
-                  style: TextStyle(
-                    color: AppTheme.primaryTextColor,
-                    fontSize: 14,
-                    fontWeight: emphasized ? FontWeight.w800 : FontWeight.w600,
-                    height: 1.4,
-                  ),
-                ),
+                child:
+                    valueWidget ??
+                    Text(
+                      value,
+                      style: TextStyle(
+                        color: AppTheme.primaryTextColor,
+                        fontSize: 14,
+                        fontWeight: emphasized
+                            ? FontWeight.w800
+                            : FontWeight.w600,
+                        height: 1.4,
+                      ),
+                    ),
               ),
               if (trailing != null) ...[const SizedBox(width: 8), trailing!],
             ],
@@ -691,6 +710,35 @@ class _DetailRow extends StatelessWidget {
             ),
           ],
         ],
+      ),
+    );
+  }
+}
+
+class _StatusBadge extends StatelessWidget {
+  const _StatusBadge({required this.status, required this.color});
+
+  final String status;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    return Align(
+      alignment: Alignment.centerLeft,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+        decoration: BoxDecoration(
+          color: color.withValues(alpha: 0.12),
+          borderRadius: BorderRadius.circular(999),
+        ),
+        child: Text(
+          status,
+          style: TextStyle(
+            color: color,
+            fontSize: 12,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
       ),
     );
   }

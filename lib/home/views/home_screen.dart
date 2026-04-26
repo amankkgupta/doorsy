@@ -3367,7 +3367,7 @@ class _OrderTile extends StatelessWidget {
   final Map<String, dynamic> order;
 
   Color _statusColor(String status) {
-    switch (status.toLowerCase()) {
+    switch (status.trim().toLowerCase()) {
       case 'completed':
         return const Color(0xFF239D55);
       case 'rejected':
@@ -3376,10 +3376,33 @@ class _OrderTile extends StatelessWidget {
         return const Color(0xFF9C6ADE);
       case 'in progress':
       case 'in_progress':
+      case 'action needed':
+      case 'action_needed':
         return const Color(0xFFE39A22);
       case 'applied':
       default:
         return AppTheme.seedColor;
+    }
+  }
+
+  String _formatStatus(String status) {
+    switch (status.trim().toLowerCase()) {
+      case 'in_progress':
+      case 'in progress':
+        return 'In Progress';
+      case 'applied':
+        return 'Applied';
+      case 'completed':
+        return 'Completed';
+      case 'rejected':
+        return 'Rejected';
+      case 'refunded':
+        return 'Refunded';
+      case 'action_needed':
+      case 'action needed':
+        return 'Action Needed';
+      default:
+        return status;
     }
   }
 
@@ -3421,6 +3444,7 @@ class _OrderTile extends StatelessWidget {
     final applicantName = (order['applicant_name'] ?? 'Unknown Applicant')
         .toString();
     final status = (order['status'] ?? 'Applied').toString();
+    final displayStatus = _formatStatus(status);
     final createdAt = _formatDate(order['created_at']);
     final timeSlot = _formatDate(order['time_slot']);
     final message = (order['message'] ?? 'No message available').toString();
@@ -3483,7 +3507,7 @@ class _OrderTile extends StatelessWidget {
                       borderRadius: BorderRadius.circular(999),
                     ),
                     child: Text(
-                      status,
+                      displayStatus,
                       style: TextStyle(
                         color: statusColor,
                         fontSize: 12,
