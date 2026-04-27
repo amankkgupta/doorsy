@@ -225,6 +225,73 @@ class _DocumentsScreenState extends State<DocumentsScreen>
     return Icons.article_outlined;
   }
 
+  Future<String> _resolveDocumentUrl(String value) async {
+    final trimmed = value.trim();
+    if (trimmed.isEmpty) {
+      return trimmed;
+    }
+
+    final uri = Uri.tryParse(trimmed);
+    if (uri != null && uri.hasScheme) {
+      return trimmed;
+    }
+
+    return Supabase.instance.client.storage
+        .from(_documentsBucket)
+        .createSignedUrl(trimmed, 60 * 5);
+  }
+
+  Future<void> _previewDocument(Map<String, dynamic> document) async {
+    if (!_isImageDocument(document)) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Preview is available only for image files.'),
+          duration: Duration(seconds: 1),
+        ),
+      );
+      return;
+    }
+
+    final value = (document['value'] ?? '').toString();
+    if (value.trim().isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Unable to open this file.'),
+          duration: Duration(seconds: 1),
+        ),
+      );
+      return;
+    }
+
+    try {
+      final imageUrl = await _resolveDocumentUrl(value);
+      if (!mounted) {
+        return;
+      }
+
+      await Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) => _VaultImagePreviewScreen(
+            title: (document['name'] ?? 'Preview').toString(),
+            imageUrl: imageUrl,
+          ),
+        ),
+      );
+    } catch (error) {
+      AppLogger.log('Vault preview failed: $error');
+      if (!mounted) {
+        return;
+      }
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Unable to open this file.'),
+          duration: Duration(seconds: 1),
+        ),
+      );
+    }
+  }
+
   Future<void> _showAddVaultDialog() async {
     final userId = Supabase.instance.client.auth.currentUser?.id;
     if (userId == null || userId.isEmpty) {
@@ -667,6 +734,48 @@ class _DocumentsScreenState extends State<DocumentsScreen>
     }
   }
 
+  Future<void> _renameDocument(Map<String, dynamic> document) async {
+    final documentId = document['id'];
+    if (documentId == null) {
+      return;
+    }
+
+    final currentName = (document['name'] ?? '').toString();
+    final updatedName = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) => _RenameDocumentDialog(
+        documentId: documentId,
+        initialName: currentName,
+      ),
+    );
+
+    if (updatedName == null || !mounted) {
+      return;
+    }
+
+    setState(() {
+      _documents = _documents
+          .map((item) {
+            if (item['id'] != documentId) {
+              return item;
+            }
+            return {...item, 'name': updatedName};
+          })
+          .toList(growable: false);
+    });
+    _cachedDocuments = _documents
+        .map((item) => Map<String, dynamic>.from(item))
+        .toList(growable: false);
+    _hasCachedDocuments = true;
+
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text('Document renamed'),
+        duration: Duration(seconds: 1),
+      ),
+    );
+  }
+
   void _toggleSelection(Map<String, dynamic> document, bool isSelected) {
     final documentId = document['id'];
     if (documentId == null) {
@@ -831,7 +940,7 @@ class _DocumentsScreenState extends State<DocumentsScreen>
                           borderRadius: BorderRadius.circular(20),
                           onTap: widget.selectionMode
                               ? () => _toggleSelection(document, !isSelected)
-                              : null,
+                              : () => _previewDocument(document),
                           child: Padding(
                             padding: const EdgeInsets.symmetric(vertical: 6),
                             child: Row(
@@ -878,13 +987,26 @@ class _DocumentsScreenState extends State<DocumentsScreen>
                                 _toggleSelection(document, value ?? false);
                               },
                             )
-                          : IconButton(
-                              onPressed: () => _deleteDocument(document),
-                              icon: const Icon(
-                                Icons.delete_outline_rounded,
-                                color: Color(0xFFD24B4B),
-                              ),
-                              tooltip: 'Delete document',
+                          : Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                IconButton(
+                                  onPressed: () => _renameDocument(document),
+                                  icon: const Icon(
+                                    Icons.drive_file_rename_outline_rounded,
+                                    color: AppTheme.seedColor,
+                                  ),
+                                  tooltip: 'Rename document',
+                                ),
+                                IconButton(
+                                  onPressed: () => _deleteDocument(document),
+                                  icon: const Icon(
+                                    Icons.delete_outline_rounded,
+                                    color: Color(0xFFD24B4B),
+                                  ),
+                                  tooltip: 'Delete document',
+                                ),
+                              ],
                             ),
                     ],
                   ),
@@ -894,6 +1016,179 @@ class _DocumentsScreenState extends State<DocumentsScreen>
           },
         ),
       ),
+    );
+  }
+}
+
+class _VaultImagePreviewScreen extends StatelessWidget {
+  const _VaultImagePreviewScreen({required this.title, required this.imageUrl});
+
+  final String title;
+  final String imageUrl;
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: Text(title)),
+      backgroundColor: const Color(0xFFF6FBFD),
+      body: Center(
+        child: InteractiveViewer(
+          minScale: 0.8,
+          maxScale: 4,
+          child: Image.network(
+            imageUrl,
+            fit: BoxFit.contain,
+            errorBuilder: (context, error, stackTrace) {
+              return const Padding(
+                padding: EdgeInsets.all(24),
+                child: Text(
+                  'Unable to load image preview.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    color: AppTheme.secondaryTextColor,
+                    fontSize: 15,
+                  ),
+                ),
+              );
+            },
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _RenameDocumentDialog extends StatefulWidget {
+  const _RenameDocumentDialog({
+    required this.documentId,
+    required this.initialName,
+  });
+
+  final Object documentId;
+  final String initialName;
+
+  @override
+  State<_RenameDocumentDialog> createState() => _RenameDocumentDialogState();
+}
+
+class _RenameDocumentDialogState extends State<_RenameDocumentDialog> {
+  bool _isSubmitting = false;
+  String? _errorMessage;
+  late String _currentValue;
+
+  @override
+  void initState() {
+    super.initState();
+    _currentValue = widget.initialName;
+  }
+
+  Future<void> _handleRename() async {
+    final nextName = _currentValue.trim();
+    if (nextName.isEmpty) {
+      setState(() {
+        _errorMessage = 'Please enter a name.';
+      });
+      return;
+    }
+
+    if (nextName == widget.initialName.trim()) {
+      Navigator.of(context).pop(nextName);
+      return;
+    }
+
+    setState(() {
+      _isSubmitting = true;
+      _errorMessage = null;
+    });
+
+    try {
+      await Supabase.instance.client
+          .from('vault')
+          .update({'name': nextName})
+          .eq('id', widget.documentId);
+      if (!mounted) {
+        return;
+      }
+      Navigator.of(context).pop(nextName);
+    } catch (error) {
+      AppLogger.log('Vault rename failed: $error');
+      if (!mounted) {
+        return;
+      }
+      setState(() {
+        _isSubmitting = false;
+        _errorMessage = 'Unable to rename right now.';
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+      title: const Text('Rename document'),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          TextFormField(
+            initialValue: widget.initialName,
+            enabled: !_isSubmitting,
+            autofocus: true,
+            textInputAction: TextInputAction.done,
+            onChanged: (value) {
+              _currentValue = value;
+            },
+            onFieldSubmitted: (_) {
+              if (!_isSubmitting) {
+                _handleRename();
+              }
+            },
+            decoration: InputDecoration(
+              labelText: 'Document name',
+              filled: true,
+              fillColor: const Color(0xFFF4FAFC),
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(18),
+                borderSide: BorderSide.none,
+              ),
+            ),
+          ),
+          if (_errorMessage != null) ...[
+            const SizedBox(height: 12),
+            Text(
+              _errorMessage!,
+              style: const TextStyle(
+                color: Color(0xFFB3261E),
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ],
+        ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: _isSubmitting ? null : () => Navigator.of(context).pop(),
+          child: const Text('Cancel'),
+        ),
+        ElevatedButton(
+          onPressed: _isSubmitting ? null : _handleRename,
+          style: ElevatedButton.styleFrom(
+            backgroundColor: AppTheme.seedColor,
+            foregroundColor: Colors.white,
+          ),
+          child: _isSubmitting
+              ? const SizedBox(
+                  width: 18,
+                  height: 18,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2,
+                    color: Colors.white,
+                  ),
+                )
+              : const Text('Rename'),
+        ),
+      ],
     );
   }
 }
