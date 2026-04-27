@@ -58,6 +58,7 @@ Future<DateTime?> showTimeSlotPicker(
   var selectedIndex = initialIndex;
   final pickedTimeSlot = await showModalBottomSheet<DateTime>(
     context: context,
+    enableDrag: false,
     builder: (builderContext) {
       final materialLocalizations = MaterialLocalizations.of(builderContext);
 

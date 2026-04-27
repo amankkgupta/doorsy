@@ -66,7 +66,7 @@ class AuthViewModel extends ChangeNotifier {
       _user = _supabase.auth.currentSession?.user ?? _supabase.auth.currentUser;
       await _syncUserRecord();
     } catch (e) {
-      debugPrint('Auth bootstrap failed: $e');
+      AppLogger.log('Auth bootstrap failed: $e');
     } finally {
       _user =
           _supabase.auth.currentSession?.user ??
@@ -152,7 +152,7 @@ class AuthViewModel extends ChangeNotifier {
       }
       notifyListeners();
     } catch (error) {
-      debugPrint('Unable to sync user referral record: $error');
+      AppLogger.log('Unable to sync user referral record: $error');
     }
   }
 
@@ -205,19 +205,24 @@ class AuthViewModel extends ChangeNotifier {
 
     if (referCode != null) {
       try {
-        final response = await _supabase.from('refer_code').insert({
-          'user_id': authUser.id,
-          'refer_code': referCode,
-        }).select().maybeSingle();
+        final response = await _supabase
+            .from('refer_code')
+            .insert({'user_id': authUser.id, 'refer_code': referCode})
+            .select()
+            .maybeSingle();
         AppLogger.log('Refer code insert response: $response');
       } catch (e) {
         AppLogger.log('Refer code insert failed: $e');
         // Rollback the created user to keep both-or-none semantics.
         try {
           await _supabase.from('users').delete().eq('user_id', authUser.id);
-          AppLogger.log('Rolled back user after refer_code insert failure for user ${authUser.id}');
+          AppLogger.log(
+            'Rolled back user after refer_code insert failure for user ${authUser.id}',
+          );
         } catch (deleteErr) {
-          AppLogger.log('Failed to rollback user after refer_code failure: $deleteErr');
+          AppLogger.log(
+            'Failed to rollback user after refer_code failure: $deleteErr',
+          );
         }
         rethrow;
       }
@@ -321,16 +326,16 @@ class AuthViewModel extends ChangeNotifier {
       if (hasAuthenticatedWithProvider) {
         await _clearFailedSignInSession();
       }
-      debugPrint('Supabase auth error: $error');
+      AppLogger.log('Supabase auth error: $error');
       _errorMessage = 'Unable to sign in right now. Please try again.';
     } on GoogleSignInException catch (error) {
-      debugPrint('Google sign-in error: $error');
+      AppLogger.log('Google sign-in error: $error');
       _errorMessage = 'Sign in failed. Please try again.';
     } catch (e) {
       if (hasAuthenticatedWithProvider) {
         await _clearFailedSignInSession();
       }
-      debugPrint('Unexpected auth error: $e');
+      AppLogger.log('Unexpected auth error: $e');
       _errorMessage = 'Unable to sign in with Google right now.';
     } finally {
       _isSigningIn = false;
@@ -351,6 +356,7 @@ class AuthViewModel extends ChangeNotifier {
     notifyListeners();
 
     try {
+      await NotificationService.markCurrentUserInactive();
       _supabase.auth.stopAutoRefresh();
       await _googleSignIn.signOut();
       await _supabase.auth.signOut(scope: SignOutScope.local);
@@ -358,10 +364,10 @@ class AuthViewModel extends ChangeNotifier {
       _userRecord = null;
       _errorMessage = null;
     } on AuthException catch (error) {
-      debugPrint('Supabase sign out error: $error');
+      AppLogger.log('Supabase sign out error: $error');
       _errorMessage = 'Unable to sign out right now.';
     } on GoogleSignInException catch (error) {
-      debugPrint('Google sign out error: $error');
+      AppLogger.log('Google sign out error: $error');
       _errorMessage = 'Unable to sign out right now.';
     } catch (_) {
       _errorMessage = 'Unable to sign out right now.';

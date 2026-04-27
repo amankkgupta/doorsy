@@ -14,6 +14,7 @@ import 'package:doorsy/app_routes.dart';
 import 'package:doorsy/app_logger.dart';
 import 'package:doorsy/app_theme.dart';
 import 'package:doorsy/auth/viewmodels/auth_view_model.dart';
+import 'package:doorsy/home/views/expert_category_screen.dart';
 import 'package:doorsy/payments/payment_gateway_config.dart';
 import 'package:doorsy/payments/payment_flow_coordinator.dart';
 import 'package:doorsy/profile/views/profile_tab.dart';
@@ -34,11 +35,38 @@ class HomeScreen extends StatefulWidget {
   State<HomeScreen> createState() => _HomeScreenState();
 }
 
-class _HomeScreenState extends State<HomeScreen> {
+class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   String? _lastUnreadUserId;
   String? _lastNotificationUnreadUserId;
   bool _hasCheckedForUpdate = false;
   bool _isShowingUpdateDialog = false;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state != AppLifecycleState.resumed || !mounted) {
+      return;
+    }
+
+    final authViewModel = context.read<AuthViewModel>();
+    final viewModel = context.read<HomeViewModel>();
+    final userId = authViewModel.user?.id;
+    if (userId == null || userId.isEmpty) {
+      return;
+    }
+
+    if (viewModel.currentIndex == HomeViewModel.chatTabIndex) {
+      unawaited(viewModel.resetChatUnreadCount(userId));
+    } else {
+      unawaited(viewModel.loadChatUnreadCount(userId));
+    }
+    unawaited(viewModel.loadNotificationUnreadCount(userId));
+  }
 
   void _showPendingReferralSnackBar() {
     final authViewModel = context.read<AuthViewModel>();
@@ -150,6 +178,12 @@ class _HomeScreenState extends State<HomeScreen> {
     }
   }
 
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
   Future<bool?> _showExitDialog() async {
     return showDialog<bool>(
       context: context,
@@ -216,6 +250,10 @@ class _HomeScreenState extends State<HomeScreen> {
           }
         });
 
+        final shouldShowChatUnreadBadge =
+            viewModel.currentIndex != HomeViewModel.chatTabIndex &&
+            viewModel.chatUnreadCount > 0;
+
         final pages = [
           HomeTab(viewModel: viewModel),
           const SupportTab(),
@@ -253,12 +291,12 @@ class _HomeScreenState extends State<HomeScreen> {
                 ),
                 NavigationDestination(
                   icon: Badge(
-                    isLabelVisible: viewModel.chatUnreadCount > 0,
+                    isLabelVisible: shouldShowChatUnreadBadge,
                     label: Text(viewModel.chatUnreadCount.toString()),
                     child: const Icon(Icons.chat_bubble_outline_rounded),
                   ),
                   selectedIcon: Badge(
-                    isLabelVisible: viewModel.chatUnreadCount > 0,
+                    isLabelVisible: shouldShowChatUnreadBadge,
                     label: Text(viewModel.chatUnreadCount.toString()),
                     child: const Icon(Icons.chat_bubble_rounded),
                   ),
@@ -361,6 +399,7 @@ class _HomeTabState extends State<HomeTab> {
       }
 
       widget.viewModel.syncLatestNewsPreview();
+      widget.viewModel.syncBookExpertsFlag();
     });
   }
 
@@ -374,7 +413,7 @@ class _HomeTabState extends State<HomeTab> {
 
     return SafeArea(
       child: ListView(
-        padding: const EdgeInsets.fromLTRB(20, 18, 20, 24),
+        padding: const EdgeInsets.fromLTRB(20, 8, 20, 8),
         children: [
           Row(
             children: [
@@ -429,7 +468,7 @@ class _HomeTabState extends State<HomeTab> {
                 ),
             ],
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: 5),
           if (viewModel.banners.isNotEmpty) ...[
             _HomeBannerCarousel(
               key: ValueKey(
@@ -518,20 +557,19 @@ class _HomeTabState extends State<HomeTab> {
                 ),
               )
             else ...[
-              ...viewModel.latestNews.map(
-                (item) => _HomeNewsTile(
-                  item: item,
-                  onTap: () async {
-                    if (item.launchUrl.isEmpty) {
-                      return;
-                    }
-                    final uri = Uri.tryParse(item.launchUrl);
-                    if (uri == null) {
-                      return;
-                    }
-                    await launchUrl(uri, mode: LaunchMode.externalApplication);
-                  },
-                ),
+              _HomeNewsTile(
+                item: viewModel.latestNews.first,
+                onTap: () async {
+                  final item = viewModel.latestNews.first;
+                  if (item.launchUrl.isEmpty) {
+                    return;
+                  }
+                  final uri = Uri.tryParse(item.launchUrl);
+                  if (uri == null) {
+                    return;
+                  }
+                  await launchUrl(uri, mode: LaunchMode.externalApplication);
+                },
               ),
               const SizedBox(height: sectionSpacing),
             ],
@@ -548,6 +586,39 @@ class _HomeTabState extends State<HomeTab> {
               (service) => ServiceTile(service: service),
             ),
             const SizedBox(height: sectionSpacing),
+            if (viewModel.showBookExperts) ...[
+              const Text(
+                'Book Experts',
+                style: TextStyle(
+                  color: AppTheme.primaryTextColor,
+                  fontSize: 20,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              const SizedBox(height: sectionTitleSpacing),
+              const _ExpertCategoryCard(
+                title: 'Electricials',
+                description:
+                    'For electrical repair, wiring, and installation help.',
+                icon: Icons.electrical_services_rounded,
+                colors: [Color(0xFFB36A14), Color(0xFFF1A43C)],
+              ),
+              const _ExpertCategoryCard(
+                title: 'Househelp',
+                description:
+                    'For daily help, cleaning, and household assistance.',
+                icon: Icons.cleaning_services_rounded,
+                colors: [Color(0xFF0F7A6C), Color(0xFF49B9A9)],
+              ),
+              const _ExpertCategoryCard(
+                title: 'Real Estate agent',
+                description:
+                    'For property visits, rentals, and local agent support.',
+                icon: Icons.real_estate_agent_rounded,
+                colors: [Color(0xFF175F8A), Color(0xFF5BA9D7)],
+              ),
+              const SizedBox(height: sectionSpacing),
+            ],
             _RequestServiceCard(onRequestService: _openRequestServiceWhatsApp),
           ],
         ],
@@ -795,6 +866,105 @@ class ServiceTile extends StatelessWidget {
                       const SizedBox(height: 3),
                       Text(
                         service.description,
+                        style: const TextStyle(
+                          color: AppTheme.secondaryTextColor,
+                          fontSize: 12,
+                          height: 1.3,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 8),
+                const Icon(
+                  Icons.arrow_forward_ios_rounded,
+                  size: 16,
+                  color: AppTheme.secondaryTextColor,
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _ExpertCategoryCard extends StatelessWidget {
+  const _ExpertCategoryCard({
+    required this.title,
+    required this.description,
+    required this.icon,
+    required this.colors,
+  });
+
+  final String title;
+  final String description;
+  final IconData icon;
+  final List<Color> colors;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(18),
+        onTap: () {
+          Navigator.of(context).push(
+            MaterialPageRoute<void>(
+              builder: (_) => ExpertCategoryScreen(title: title),
+            ),
+          );
+        },
+        child: Container(
+          margin: const EdgeInsets.only(bottom: 10),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(18),
+            boxShadow: const [
+              BoxShadow(
+                color: AppTheme.cardShadowColor,
+                blurRadius: 14,
+                offset: Offset(0, 6),
+              ),
+            ],
+          ),
+          child: Padding(
+            padding: const EdgeInsets.all(10),
+            child: Row(
+              children: [
+                Container(
+                  width: 64,
+                  height: 64,
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(14),
+                    gradient: LinearGradient(
+                      colors: colors,
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                    ),
+                  ),
+                  child: Center(
+                    child: Icon(icon, color: Colors.white, size: 26),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        title,
+                        style: const TextStyle(
+                          color: AppTheme.primaryTextColor,
+                          fontSize: 15,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      const SizedBox(height: 3),
+                      Text(
+                        description,
                         style: const TextStyle(
                           color: AppTheme.secondaryTextColor,
                           fontSize: 12,
@@ -2374,7 +2544,8 @@ class ChatTab extends StatefulWidget {
   State<ChatTab> createState() => _ChatTabState();
 }
 
-class _ChatTabState extends State<ChatTab> with RefreshDebounceMixin<ChatTab> {
+class _ChatTabState extends State<ChatTab>
+    with RefreshDebounceMixin<ChatTab>, WidgetsBindingObserver {
   static const int _pageSize = 10;
 
   final TextEditingController _messageController = TextEditingController();
@@ -2392,6 +2563,12 @@ class _ChatTabState extends State<ChatTab> with RefreshDebounceMixin<ChatTab> {
   bool _hasMoreMessages = true;
   Object? _error;
   bool _hasResetUnreadForActiveSession = false;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
 
   Future<String?> _fetchConversationId(String userId) async {
     try {
@@ -2501,6 +2678,19 @@ class _ChatTabState extends State<ChatTab> with RefreshDebounceMixin<ChatTab> {
             }
 
             _appendMessage(message);
+
+            final authViewModel = context.read<AuthViewModel>();
+            final homeViewModel = context.read<HomeViewModel>();
+            final userId = authViewModel.user?.id;
+            final senderId = (message['sender_id'] ?? '').toString().trim();
+            if (userId == null ||
+                userId.isEmpty ||
+                senderId == userId ||
+                homeViewModel.currentIndex != HomeViewModel.chatTabIndex) {
+              return;
+            }
+
+            unawaited(homeViewModel.resetChatUnreadCount(userId));
           },
         )
         .subscribe((status, error) {
@@ -2674,6 +2864,30 @@ class _ChatTabState extends State<ChatTab> with RefreshDebounceMixin<ChatTab> {
     });
   }
 
+  Future<void> _refreshAfterResume() async {
+    if (!mounted) {
+      return;
+    }
+
+    final authViewModel = context.read<AuthViewModel>();
+    final homeViewModel = context.read<HomeViewModel>();
+    final userId = authViewModel.user?.id;
+    if (userId == null ||
+        userId.isEmpty ||
+        homeViewModel.currentIndex != HomeViewModel.chatTabIndex) {
+      return;
+    }
+
+    await _removeChatChannel();
+    if (!mounted) {
+      return;
+    }
+
+    _hasResetUnreadForActiveSession = false;
+    _markChatRead(homeViewModel, userId);
+    await _loadMessages(userId, reset: true);
+  }
+
   Future<void> _sendMessage(String userId) async {
     if (PaymentGatewayConfig.isChatSendingDisabled) {
       if (!mounted) {
@@ -2750,7 +2964,17 @@ class _ChatTabState extends State<ChatTab> with RefreshDebounceMixin<ChatTab> {
   }
 
   @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state != AppLifecycleState.resumed) {
+      return;
+    }
+
+    unawaited(_refreshAfterResume());
+  }
+
+  @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     unawaited(_removeChatChannel());
     _messageController.dispose();
     _scrollController.dispose();

@@ -150,7 +150,7 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
 
       return (response['order_id'] ?? '').toString();
     } catch (e) {
-      debugPrint('$e');
+      AppLogger.log('$e');
       rethrow;
     }
   }
@@ -304,7 +304,10 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
       return;
     }
 
-    final didLaunch = await launchUrl(uri, mode: LaunchMode.externalApplication);
+    final didLaunch = await launchUrl(
+      uri,
+      mode: LaunchMode.externalApplication,
+    );
     if (!didLaunch && mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Unable to open WhatsApp right now.')),
@@ -584,7 +587,9 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
                     : () => _openApplicantDetails(
                         context,
                         service,
-                        isFreeProduct: _shouldUseDirectOrderFlow(_productAmount),
+                        isFreeProduct: _shouldUseDirectOrderFlow(
+                          _productAmount,
+                        ),
                         requiredDocuments: _requiredDocuments,
                       ),
                 style: ElevatedButton.styleFrom(
@@ -606,10 +611,18 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
               width: double.infinity,
               child: ElevatedButton.icon(
                 onPressed: _openWhatsAppBooking,
-                icon: const FaIcon(FontAwesomeIcons.whatsapp, size: 20, color: Colors.black,),
+                icon: const FaIcon(
+                  FontAwesomeIcons.whatsapp,
+                  size: 20,
+                  color: Colors.black,
+                ),
                 label: const Text(
                   'Need help? Connect on whatsapp',
-                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: Colors.black),
+                  style: TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w700,
+                    color: Colors.black,
+                  ),
                 ),
                 style: ElevatedButton.styleFrom(
                   backgroundColor: Colors.white,

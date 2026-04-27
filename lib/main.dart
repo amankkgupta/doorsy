@@ -37,8 +37,48 @@ Future<void> main() async {
   unawaited(NotificationService.initialize());
 }
 
-class MyApp extends StatelessWidget {
+class MyApp extends StatefulWidget {
   const MyApp({super.key});
+
+  @override
+  State<MyApp> createState() => _MyAppState();
+}
+
+class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _syncActiveStateForLifecycle(WidgetsBinding.instance.lifecycleState);
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    _syncActiveStateForLifecycle(state);
+  }
+
+  void _syncActiveStateForLifecycle(AppLifecycleState? state) {
+    switch (state) {
+      case AppLifecycleState.resumed:
+        unawaited(NotificationService.updateCurrentUserActiveState(true));
+        break;
+      case AppLifecycleState.inactive:
+      case AppLifecycleState.hidden:
+      case AppLifecycleState.paused:
+      case AppLifecycleState.detached:
+        unawaited(NotificationService.updateCurrentUserActiveState(false));
+        break;
+      case null:
+        break;
+    }
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    unawaited(NotificationService.markCurrentUserInactive());
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {

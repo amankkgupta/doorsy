@@ -33,6 +33,7 @@ class HomeViewModel extends ChangeNotifier {
   bool _isLoadingBanners = false;
   bool _isLoadingChatUnreadCount = false;
   bool _isLoadingNotificationUnreadCount = false;
+  bool _hasLoadedBookExpertsFlag = false;
   bool _hasLoadedNewsPreview = false;
   bool _hasLoadedBanners = false;
   String? _productsError;
@@ -44,6 +45,7 @@ class HomeViewModel extends ChangeNotifier {
   List<BannerItem> _banners = const [];
   int _chatUnreadCount = 0;
   int _notificationUnreadCount = 0;
+  bool _showBookExperts = false;
   String? _loadedProductsForUserId;
   String? _pendingProductsForUserId;
   String? _loadedChatUnreadForUserId;
@@ -69,6 +71,7 @@ class HomeViewModel extends ChangeNotifier {
   List<BannerItem> get banners => List.unmodifiable(_banners);
   int get chatUnreadCount => _chatUnreadCount;
   int get notificationUnreadCount => _notificationUnreadCount;
+  bool get showBookExperts => _showBookExperts;
 
   Future<void> loadProducts([String? userId]) async {
     _isLoadingProducts = true;
@@ -191,6 +194,37 @@ class HomeViewModel extends ChangeNotifier {
     }
 
     await loadBanners();
+  }
+
+  Future<void> loadBookExpertsFlag() async {
+    try {
+      final response = await Supabase.instance.client
+          .from('flags')
+          .select('flag_value')
+          .eq('flag', 'book_experts')
+          .maybeSingle();
+
+      final rawValue = response?['flag_value'];
+      final parsedValue = rawValue is bool
+          ? rawValue
+          : rawValue.toString().trim().toLowerCase() == 'true';
+
+      _showBookExperts = parsedValue;
+    } catch (error) {
+      AppLogger.log('Book experts flag load failed: $error');
+      _showBookExperts = false;
+    } finally {
+      _hasLoadedBookExpertsFlag = true;
+      notifyListeners();
+    }
+  }
+
+  Future<void> syncBookExpertsFlag() async {
+    if (_hasLoadedBookExpertsFlag) {
+      return;
+    }
+
+    await loadBookExpertsFlag();
   }
 
   Future<void> loadLatestNewsPreview() async {

@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import 'package:doorsy/app_logger.dart';
 import 'package:doorsy/app_theme.dart';
 import 'package:doorsy/shared/refresh_debounce_mixin.dart';
 
@@ -102,7 +103,7 @@ class _DocumentsScreenState extends State<DocumentsScreen>
           .toList(growable: false);
       _hasCachedDocuments = true;
     } catch (error) {
-      debugPrint('$error');
+      AppLogger.log('$error');
       if (!mounted) {
         return;
       }

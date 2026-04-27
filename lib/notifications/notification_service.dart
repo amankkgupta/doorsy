@@ -26,6 +26,8 @@ class NotificationService {
   static bool _isInitialized = false;
   static bool _hasConfiguredMessaging = false;
   static String? _currentUserId;
+  static String? _lastActiveStateUserId;
+  static bool? _lastReportedIsActive;
   static StreamSubscription<String>? _tokenSubscription;
   static StreamSubscription<RemoteMessage>? _foregroundSubscription;
   static StreamSubscription<RemoteMessage>? _openedAppSubscription;
@@ -93,8 +95,12 @@ class NotificationService {
         AppLogger.log(
           'FCM foreground message: ${message.messageId ?? 'no-message-id'}',
         );
-        AppLogger.log('FCM foreground title: ${message.notification?.title ?? ''}');
-        AppLogger.log('FCM foreground body: ${message.notification?.body ?? ''}');
+        AppLogger.log(
+          'FCM foreground title: ${message.notification?.title ?? ''}',
+        );
+        AppLogger.log(
+          'FCM foreground body: ${message.notification?.body ?? ''}',
+        );
       });
 
       _openedAppSubscription = FirebaseMessaging.onMessageOpenedApp.listen((
@@ -126,16 +132,54 @@ class NotificationService {
     }
 
     _currentUserId = normalizedUserId;
+    if (_lastActiveStateUserId != normalizedUserId) {
+      _lastActiveStateUserId = null;
+      _lastReportedIsActive = null;
+    }
     final token = await _messaging.getToken();
     if (token == null || token.isEmpty) {
       AppLogger.log('FCM token unavailable for user $normalizedUserId');
       return;
     }
 
-    await _upsertUserFcmToken(
-      userId: normalizedUserId,
-      fcmToken: token,
-    );
+    await _upsertUserFcmToken(userId: normalizedUserId, fcmToken: token);
+  }
+
+  static Future<void> updateCurrentUserActiveState(bool isActive) async {
+    final fallbackUserId = Supabase.instance.client.auth.currentUser?.id;
+    final userId = (_currentUserId ?? fallbackUserId ?? '').trim();
+    if (userId.isEmpty) {
+      return;
+    }
+
+    _currentUserId = userId;
+    if (_lastActiveStateUserId == userId && _lastReportedIsActive == isActive) {
+      return;
+    }
+
+    _lastActiveStateUserId = userId;
+    _lastReportedIsActive = isActive;
+
+    try {
+      await _supabase
+          .from('fcmtokens')
+          .update({'is_active': isActive})
+          .eq('user_id', userId);
+      AppLogger.log('FCM active state updated for user $userId: $isActive');
+    } catch (error) {
+      if (_lastActiveStateUserId == userId &&
+          _lastReportedIsActive == isActive) {
+        _lastActiveStateUserId = null;
+        _lastReportedIsActive = null;
+      }
+      AppLogger.log(
+        'Failed to update FCM active state for user $userId: $error',
+      );
+    }
+  }
+
+  static Future<void> markCurrentUserInactive() async {
+    await updateCurrentUserActiveState(false);
   }
 
   static Future<void> _upsertTokenIfUserAvailable(String token) async {
@@ -151,13 +195,11 @@ class NotificationService {
     required String fcmToken,
   }) async {
     try {
-      await _supabase.from('fcmtokens').upsert(
-        {
-          'user_id': userId,
-          'fcmtoken': fcmToken,
-        },
-        onConflict: 'user_id',
-      );
+      await _supabase.from('fcmtokens').upsert({
+        'user_id': userId,
+        'fcmtoken': fcmToken,
+        'is_active': true,
+      }, onConflict: 'user_id');
       AppLogger.log('FCM token synced for user $userId');
     } catch (error) {
       AppLogger.log('Failed to sync FCM token for user $userId: $error');

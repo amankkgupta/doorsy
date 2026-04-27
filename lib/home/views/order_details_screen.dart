@@ -6,7 +6,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:url_launcher/url_launcher.dart';
 
+import 'package:doorsy/app_constants.dart';
 import 'package:doorsy/app_logger.dart';
 import 'package:doorsy/app_theme.dart';
 import 'package:doorsy/home/viewmodels/home_view_model.dart';
@@ -217,6 +219,43 @@ class _OrderDetailsScreenState extends State<OrderDetailsScreen> {
       default:
         return status;
     }
+  }
+
+  Future<void> _openHelpOnWhatsApp({
+    required String orderId,
+    required String applicantName,
+  }) async {
+    final baseUri = Uri.tryParse(AppConstants.supportWhatsAppUrl);
+    if (baseUri == null) {
+      _showSnackBar(
+        const SnackBar(
+          content: Text('Unable to open WhatsApp right now.'),
+          duration: Duration(seconds: 1),
+        ),
+      );
+      return;
+    }
+
+    final message =
+        'Hi, I need help with my order.'
+        '\nOrder ID: $orderId'
+        '\nApplicant Name: $applicantName'
+        '\nYour message: \n';
+    final uri = baseUri.replace(
+      queryParameters: {...baseUri.queryParameters, 'text': message},
+    );
+
+    final launched = await launchUrl(uri, mode: LaunchMode.externalApplication);
+    if (launched || !mounted) {
+      return;
+    }
+
+    _showSnackBar(
+      const SnackBar(
+        content: Text('Unable to open WhatsApp right now.'),
+        duration: Duration(seconds: 1),
+      ),
+    );
   }
 
   Future<void> _downloadDocument(String url, String name) async {
@@ -536,6 +575,32 @@ class _OrderDetailsScreenState extends State<OrderDetailsScreen> {
                             ),
                     ),
                   ],
+                ),
+                const SizedBox(height: 16),
+                SizedBox(
+                  width: double.infinity,
+                  child: ElevatedButton.icon(
+                    onPressed: () => _openHelpOnWhatsApp(
+                      orderId: orderId,
+                      applicantName: applicantName,
+                    ),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: const Color(0xFF1FAF5A),
+                      foregroundColor: Colors.white,
+                      padding: const EdgeInsets.symmetric(vertical: 14),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(16),
+                      ),
+                    ),
+                    icon: const Icon(Icons.support_agent_rounded, size: 20),
+                    label: const Text(
+                      'Need help? Connect on WhatsApp',
+                      style: TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
                 ),
                 const SizedBox(height: 20),
                 const Text(
