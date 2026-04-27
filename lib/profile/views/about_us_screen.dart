@@ -61,7 +61,7 @@ class AboutUsScreen extends StatelessWidget {
                 ),
                 const SizedBox(height: 10),
                 const Text(
-                  'Doorsy helps users book services, track orders, resolve issues, and stay updated in one place. We focus on making service booking easier with guided flows, secure document handling, timely support, and clear status tracking throughout the process.',
+                  'Doorsy is a platform designed to help you book professional services easily and get things done without hassle. We connect you with trusted professionals who handle your service needs, making the entire experience simple, guided, and convenient.',
                   style: TextStyle(
                     color: AppTheme.secondaryTextColor,
                     fontSize: 15,

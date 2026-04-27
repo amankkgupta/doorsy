@@ -1,5 +1,8 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:path_provider/path_provider.dart';
 import 'package:provider/provider.dart';
 import 'package:share_plus/share_plus.dart';
 
@@ -9,6 +12,27 @@ import 'package:doorsy/auth/viewmodels/auth_view_model.dart';
 
 class ReferAndEarnScreen extends StatelessWidget {
   const ReferAndEarnScreen({super.key});
+
+  static const String _posterAssetPath = 'lib/assets/poster.jpg';
+
+  Future<void> _shareReferralCode(String referCode) async {
+    final message =
+        'Hey! I recently started using Doorsy and it has been really helpful.\n\n'
+        'You can book trusted professionals who take care of your work for you with less hassle.\n\n'
+        'Use my referral code: $referCode\n\n'
+        '${AppConstants.playStoreUrl}';
+
+    final byteData = await rootBundle.load(_posterAssetPath);
+    final tempDirectory = await getTemporaryDirectory();
+    final file = File('${tempDirectory.path}/doorsy_referral_poster.jpg');
+    await file.writeAsBytes(byteData.buffer.asUint8List(), flush: true);
+
+    await Share.shareXFiles(
+      [XFile(file.path)],
+      text: message,
+      subject: 'Doorsy referral',
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -77,7 +101,7 @@ class ReferAndEarnScreen extends StatelessWidget {
                       ),
                       const SizedBox(height: 10),
                       const Text(
-                        'Share your referral code with friends and family. Help your friends discover and book trusted doorstep services with Doorsy, all from home.',
+                        'Invite your friends to Doorsy and help them access professional services with ease. The platform is designed to simplify service processes by connecting users with trusted professionals and guided support.',
                         style: TextStyle(
                           color: AppTheme.secondaryTextColor,
                           fontSize: 14,
@@ -154,13 +178,7 @@ class ReferAndEarnScreen extends StatelessWidget {
                   child: ElevatedButton.icon(
                     onPressed: referCode.isEmpty
                         ? null
-                        : () {
-                            final message =
-                                'Join me on Doorsy for doorstep services.\n\n'
-                                'Use my referral code: $referCode\n'
-                                'Download the app: ${AppConstants.playStoreUrl}';
-                            Share.share(message, subject: 'Doorsy referral');
-                          },
+                        : () => _shareReferralCode(referCode),
                     style: ElevatedButton.styleFrom(
                       backgroundColor: AppTheme.seedColor,
                       foregroundColor: Colors.white,

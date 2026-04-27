@@ -86,7 +86,7 @@ class _SplashScreenState extends State<SplashScreen> {
                   ),
                   const SizedBox(height: 12),
                   const Text(
-                    'Services at your doorstep.',
+                    'Book professional services online.',
                     textAlign: TextAlign.center,
                     style: TextStyle(
                       color: Color(0xFFE6F8FF),
