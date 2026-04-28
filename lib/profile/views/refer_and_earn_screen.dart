@@ -20,6 +20,7 @@ class ReferAndEarnScreen extends StatelessWidget {
         'Hey! I recently started using Doorsy and it has been really helpful.\n\n'
         'You can book trusted professionals who take care of your work for you with less hassle.\n\n'
         'Use my referral code: $referCode\n\n'
+        'Download the App 👇\n'
         '${AppConstants.playStoreUrl}';
 
     final byteData = await rootBundle.load(_posterAssetPath);

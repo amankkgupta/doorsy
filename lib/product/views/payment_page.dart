@@ -127,13 +127,30 @@ class _PaymentSummaryScreenState extends State<PaymentSummaryScreen> {
     try {
       final response = await Supabase.instance.client
           .from('coupons')
-          .select('coupon')
+          .select('coupon, product_id')
           .ilike('coupon', couponCode)
           .maybeSingle();
+      AppLogger.log(
+        'Coupon lookup for "$couponCode" on product "${widget.service.productId}": $response',
+      );
 
       final matchedCouponCode = (response?['coupon'] ?? '').toString();
+      final couponProductId = response?['product_id']?.toString().trim();
+      final serviceProductId = widget.service.productId.trim();
+      final matchesProduct =
+          couponProductId == null ||
+          couponProductId.isEmpty ||
+          couponProductId == serviceProductId;
       final discountPercent = _extractCouponDiscountPercent(matchedCouponCode);
-      if (response == null || discountPercent == null || discountPercent <= 0) {
+      if (response == null ||
+          !matchesProduct ||
+          discountPercent == null ||
+          discountPercent <= 0) {
+        AppLogger.log(
+          'Coupon rejected. matchedCouponCode="$matchedCouponCode", '
+          'couponProductId="$couponProductId", serviceProductId="$serviceProductId", '
+          'matchesProduct=$matchesProduct, discountPercent=$discountPercent',
+        );
         setState(() {
           _isCouponApplied = false;
           _appliedCouponCode = null;
@@ -160,7 +177,9 @@ class _PaymentSummaryScreenState extends State<PaymentSummaryScreen> {
             'Coupon applied successfully. You saved ${normalizedDiscountPercent.toStringAsFixed(normalizedDiscountPercent == normalizedDiscountPercent.roundToDouble() ? 0 : 2)}%.';
       });
     } catch (error) {
-      AppLogger.log('Coupon verification failed: $error');
+      AppLogger.log(
+        'Coupon verification failed for "$couponCode" on product "${widget.service.productId}": $error',
+      );
       setState(() {
         _isCouponApplied = false;
         _appliedCouponCode = null;
