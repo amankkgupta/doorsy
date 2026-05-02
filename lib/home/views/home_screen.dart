@@ -248,9 +248,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           }
         });
 
-        final shouldShowChatUnreadBadge =
-            viewModel.currentIndex != HomeViewModel.chatTabIndex &&
-            viewModel.chatUnreadCount > 0;
+        final shouldShowChatUnreadBadge = viewModel.chatUnreadCount > 0;
 
         final pages = [
           HomeTab(viewModel: viewModel),
@@ -2577,6 +2575,7 @@ class _ChatTabState extends State<ChatTab> {
           _ChatListTile(
             title: 'General Query',
             preview: homeViewModel.chatPreviewForCategory(null),
+            unreadCount: homeViewModel.chatUnreadCountForCategory(null),
             userId: userId,
             iconUrl: '',
             onTap: () async {
@@ -2601,6 +2600,9 @@ class _ChatTabState extends State<ChatTab> {
             (category) => _ChatListTile(
               title: _chatCategoryLabel(category.title),
               preview: homeViewModel.chatPreviewForCategory(
+                category.categoryId,
+              ),
+              unreadCount: homeViewModel.chatUnreadCountForCategory(
                 category.categoryId,
               ),
               userId: userId,
@@ -2658,6 +2660,7 @@ class _ChatConversationScreenState extends State<ChatConversationScreen>
   String? _conversationId;
   String? _subscribedConversationId;
   RealtimeChannel? _chatChannel;
+  HomeViewModel? _homeViewModel;
   bool _isLoading = false;
   bool _isLoadingMore = false;
   bool _isSending = false;
@@ -2673,7 +2676,10 @@ class _ChatConversationScreenState extends State<ChatConversationScreen>
       if (!mounted) {
         return;
       }
-      _markChatRead(context.read<HomeViewModel>(), widget.userId);
+      final homeViewModel = context.read<HomeViewModel>();
+      _homeViewModel = homeViewModel;
+      homeViewModel.registerActiveChat(widget.userId, widget.categoryId);
+      _markChatRead(homeViewModel, widget.userId);
       _loadMessages(widget.userId, categoryId: widget.categoryId, reset: true);
     });
   }
@@ -3095,6 +3101,7 @@ class _ChatConversationScreenState extends State<ChatConversationScreen>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _homeViewModel?.clearActiveChat(widget.userId, widget.categoryId);
     unawaited(_removeChatChannel());
     _messageController.dispose();
     _scrollController.dispose();
@@ -3375,6 +3382,7 @@ class _ChatListTile extends StatelessWidget {
   const _ChatListTile({
     required this.title,
     required this.preview,
+    required this.unreadCount,
     required this.userId,
     required this.iconUrl,
     required this.onTap,
@@ -3382,6 +3390,7 @@ class _ChatListTile extends StatelessWidget {
 
   final String title;
   final ChatPreview? preview;
+  final int unreadCount;
   final String userId;
   final String iconUrl;
   final VoidCallback onTap;
@@ -3471,6 +3480,28 @@ class _ChatListTile extends StatelessWidget {
                 ),
               ),
               const SizedBox(width: 8),
+              if (unreadCount > 0) ...[
+                Container(
+                  constraints: const BoxConstraints(minWidth: 24),
+                  height: 24,
+                  padding: const EdgeInsets.symmetric(horizontal: 7),
+                  decoration: BoxDecoration(
+                    color: AppTheme.seedColor,
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  alignment: Alignment.center,
+                  child: Text(
+                    unreadCount > 99 ? '99+' : unreadCount.toString(),
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 11,
+                      fontWeight: FontWeight.w800,
+                      height: 1,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 10),
+              ],
               const Icon(
                 Icons.arrow_forward_ios_rounded,
                 size: 16,

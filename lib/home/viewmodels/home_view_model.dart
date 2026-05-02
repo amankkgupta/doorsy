@@ -54,6 +54,7 @@ class HomeViewModel extends ChangeNotifier {
   List<NewsItem> _latestNews = const [];
   List<BannerItem> _banners = const [];
   Map<String, ChatPreview> _chatPreviews = const {};
+  Map<String, int> _chatUnreadCountsByCategory = const {};
   int _chatUnreadCount = 0;
   int _notificationUnreadCount = 0;
   String? _loadedProductsForUserId;
@@ -62,6 +63,11 @@ class HomeViewModel extends ChangeNotifier {
   String? _loadedChatPreviewsForUserId;
   String? _subscribedChatUnreadForUserId;
   String? _loadedNotificationUnreadForUserId;
+  String? _activeChatUserId;
+  String? _activeChatCategoryKey;
+  String? _pendingActiveChatUnreadResetUserId;
+  String? _pendingActiveChatUnreadResetCategoryId;
+  Timer? _activeChatUnreadResetTimer;
   RealtimeChannel? _chatUnreadChannel;
   Future<void> Function()? _supportRefreshAction;
   Future<void> Function()? _ordersRefreshAction;
@@ -93,6 +99,84 @@ class HomeViewModel extends ChangeNotifier {
 
   ChatPreview? chatPreviewForCategory(String? categoryId) {
     return _chatPreviews[_chatPreviewKey(categoryId)];
+  }
+
+  int chatUnreadCountForCategory(String? categoryId) {
+    return _chatUnreadCountsByCategory[_chatPreviewKey(categoryId)] ?? 0;
+  }
+
+  bool _isActiveChat(String userId, String? categoryId) {
+    return _activeChatUserId == userId &&
+        _activeChatCategoryKey == _chatPreviewKey(categoryId);
+  }
+
+  void _setChatUnreadCounts(Map<String, int> countsByCategory) {
+    _chatUnreadCountsByCategory = Map<String, int>.unmodifiable(
+      countsByCategory,
+    );
+    _chatUnreadCount = countsByCategory.values.fold<int>(
+      0,
+      (total, count) => total + count,
+    );
+  }
+
+  void _clearChatUnreadCategory(String? categoryId) {
+    final categoryKey = _chatPreviewKey(categoryId);
+    if ((_chatUnreadCountsByCategory[categoryKey] ?? 0) == 0) {
+      return;
+    }
+
+    final nextCounts = Map<String, int>.from(_chatUnreadCountsByCategory)
+      ..[categoryKey] = 0;
+    _setChatUnreadCounts(nextCounts);
+    notifyListeners();
+  }
+
+  void _scheduleActiveChatUnreadReset(String userId, String? categoryId) {
+    _pendingActiveChatUnreadResetUserId = userId;
+    _pendingActiveChatUnreadResetCategoryId = categoryId;
+    _activeChatUnreadResetTimer?.cancel();
+    _activeChatUnreadResetTimer = Timer(const Duration(milliseconds: 500), () {
+      final pendingUserId = _pendingActiveChatUnreadResetUserId;
+      final pendingCategoryId = _pendingActiveChatUnreadResetCategoryId;
+      _pendingActiveChatUnreadResetUserId = null;
+      _pendingActiveChatUnreadResetCategoryId = null;
+      _activeChatUnreadResetTimer = null;
+
+      if (pendingUserId == null ||
+          !_isActiveChat(pendingUserId, pendingCategoryId)) {
+        return;
+      }
+
+      unawaited(
+        resetChatUnreadCount(
+          pendingUserId,
+          categoryId: pendingCategoryId,
+          filterByCategory: true,
+        ),
+      );
+    });
+  }
+
+  void _flushActiveChatUnreadReset() {
+    final pendingUserId = _pendingActiveChatUnreadResetUserId;
+    final pendingCategoryId = _pendingActiveChatUnreadResetCategoryId;
+    _activeChatUnreadResetTimer?.cancel();
+    _activeChatUnreadResetTimer = null;
+    _pendingActiveChatUnreadResetUserId = null;
+    _pendingActiveChatUnreadResetCategoryId = null;
+
+    if (pendingUserId == null) {
+      return;
+    }
+
+    unawaited(
+      resetChatUnreadCount(
+        pendingUserId,
+        categoryId: pendingCategoryId,
+        filterByCategory: true,
+      ),
+    );
   }
 
   Future<void> loadProducts([String? userId]) async {
@@ -316,17 +400,23 @@ class HomeViewModel extends ChangeNotifier {
     try {
       final response = await Supabase.instance.client
           .from('conversations')
-          .select('user_unread')
+          .select('category_id, user_unread')
           .eq('user_id', userId);
 
-      _chatUnreadCount = List<Map<String, dynamic>>.from(response).fold<int>(
-        0,
-        (total, item) =>
-            total + (int.tryParse((item['user_unread'] ?? 0).toString()) ?? 0),
-      );
+      final countsByCategory = <String, int>{};
+      for (final item in List<Map<String, dynamic>>.from(response)) {
+        final categoryId = (item['category_id'] ?? '').toString();
+        final categoryKey = _chatPreviewKey(categoryId);
+        final unreadCount =
+            int.tryParse((item['user_unread'] ?? 0).toString()) ?? 0;
+        countsByCategory[categoryKey] =
+            (countsByCategory[categoryKey] ?? 0) +
+            (_isActiveChat(userId, categoryId) ? 0 : unreadCount);
+      }
+      _setChatUnreadCounts(countsByCategory);
       _loadedChatUnreadForUserId = userId;
     } catch (_) {
-      _chatUnreadCount = 0;
+      _setChatUnreadCounts(const {});
     } finally {
       _isLoadingChatUnreadCount = false;
       notifyListeners();
@@ -404,6 +494,16 @@ class HomeViewModel extends ChangeNotifier {
       return;
     }
 
+    final categoryId = (record['category_id'] ?? '').toString();
+    final userUnread =
+        int.tryParse((record['user_unread'] ?? 0).toString()) ?? 0;
+    if (_isActiveChat(userId, categoryId) && userUnread > 0) {
+      _clearChatUnreadCategory(categoryId);
+      _scheduleActiveChatUnreadReset(userId, categoryId);
+      unawaited(loadChatPreviews(userId));
+      return;
+    }
+
     unawaited(loadChatUnreadCount(userId));
     unawaited(loadChatPreviews(userId));
   }
@@ -458,7 +558,7 @@ class HomeViewModel extends ChangeNotifier {
     if (userId == null || userId.isEmpty) {
       unawaited(_removeChatUnreadChannel());
       if (_chatUnreadCount != 0 || _loadedChatUnreadForUserId != null) {
-        _chatUnreadCount = 0;
+        _setChatUnreadCounts(const {});
         _loadedChatUnreadForUserId = null;
         notifyListeners();
       }
@@ -483,6 +583,13 @@ class HomeViewModel extends ChangeNotifier {
       return;
     }
 
+    if (filterByCategory) {
+      _clearChatUnreadCategory(categoryId);
+    } else if (_chatUnreadCount != 0) {
+      _setChatUnreadCounts(const {});
+      notifyListeners();
+    }
+
     try {
       var query = Supabase.instance.client
           .from('conversations')
@@ -497,6 +604,33 @@ class HomeViewModel extends ChangeNotifier {
       _loadedChatUnreadForUserId = userId;
       await loadChatUnreadCount(userId);
     } catch (_) {}
+  }
+
+  void registerActiveChat(String userId, String? categoryId) {
+    if (userId.isEmpty) {
+      return;
+    }
+
+    _activeChatUserId = userId;
+    _activeChatCategoryKey = _chatPreviewKey(categoryId);
+    _clearChatUnreadCategory(categoryId);
+    unawaited(
+      resetChatUnreadCount(
+        userId,
+        categoryId: categoryId,
+        filterByCategory: true,
+      ),
+    );
+  }
+
+  void clearActiveChat(String userId, String? categoryId) {
+    if (!_isActiveChat(userId, categoryId)) {
+      return;
+    }
+
+    _flushActiveChatUnreadReset();
+    _activeChatUserId = null;
+    _activeChatCategoryKey = null;
   }
 
   Future<void> loadNotificationUnreadCount(String userId) async {
@@ -598,6 +732,7 @@ class HomeViewModel extends ChangeNotifier {
 
   @override
   void dispose() {
+    _activeChatUnreadResetTimer?.cancel();
     unawaited(_removeChatUnreadChannel());
     super.dispose();
   }
