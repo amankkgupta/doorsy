@@ -15,6 +15,7 @@ import 'package:doorsy/app_logger.dart';
 import 'package:doorsy/app_theme.dart';
 import 'package:doorsy/auth/viewmodels/auth_view_model.dart';
 import 'package:doorsy/home/views/expert_category_screen.dart';
+import 'package:doorsy/home/widgets/service_tile.dart';
 import 'package:doorsy/payments/payment_gateway_config.dart';
 import 'package:doorsy/payments/payment_flow_coordinator.dart';
 import 'package:doorsy/profile/views/profile_tab.dart';
@@ -24,6 +25,7 @@ import 'package:doorsy/update/app_update_info.dart';
 import 'package:doorsy/update/app_update_service.dart';
 
 import '../models/banner_item.dart';
+import '../models/expert_category_item.dart';
 import '../models/news_item.dart';
 import '../models/service_item.dart';
 import '../viewmodels/home_view_model.dart';
@@ -60,11 +62,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       return;
     }
 
-    if (viewModel.currentIndex == HomeViewModel.chatTabIndex) {
-      unawaited(viewModel.resetChatUnreadCount(userId));
-    } else {
-      unawaited(viewModel.loadChatUnreadCount(userId));
-    }
+    unawaited(viewModel.loadChatUnreadCount(userId));
     unawaited(viewModel.loadNotificationUnreadCount(userId));
   }
 
@@ -315,10 +313,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
               ],
               onDestinationSelected: (index) {
                 viewModel.updateCurrentIndex(index);
-                if (index == HomeViewModel.chatTabIndex &&
-                    userId != null &&
-                    userId.isNotEmpty) {
-                  viewModel.resetChatUnreadCount(userId);
+                if (index == HomeViewModel.supportTabIndex) {
+                  viewModel.requestSupportRefresh();
                 }
               },
             ),
@@ -399,7 +395,7 @@ class _HomeTabState extends State<HomeTab> {
       }
 
       widget.viewModel.syncLatestNewsPreview();
-      widget.viewModel.syncBookExpertsFlag();
+      widget.viewModel.syncExpertCategories();
     });
   }
 
@@ -507,6 +503,24 @@ class _HomeTabState extends State<HomeTab> {
               ),
             )
           else ...[
+            if (viewModel.expertCategories.isNotEmpty) ...[
+              const Text(
+                'Book Experts',
+                style: TextStyle(
+                  color: AppTheme.primaryTextColor,
+                  fontSize: 20,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              const SizedBox(height: sectionTitleSpacing),
+              ...viewModel.expertCategories.asMap().entries.map(
+                (entry) => _ExpertCategoryCard(
+                  category: entry.value,
+                  colorIndex: entry.key,
+                ),
+              ),
+              const SizedBox(height: sectionSpacing),
+            ],
             if (viewModel.personalizedServices.isNotEmpty) ...[
               const Text(
                 'For You',
@@ -586,39 +600,6 @@ class _HomeTabState extends State<HomeTab> {
               (service) => ServiceTile(service: service),
             ),
             const SizedBox(height: sectionSpacing),
-            if (viewModel.showBookExperts) ...[
-              const Text(
-                'Book Experts',
-                style: TextStyle(
-                  color: AppTheme.primaryTextColor,
-                  fontSize: 20,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-              const SizedBox(height: sectionTitleSpacing),
-              const _ExpertCategoryCard(
-                title: 'Electricials',
-                description:
-                    'For electrical repair, wiring, and installation help.',
-                icon: Icons.electrical_services_rounded,
-                colors: [Color(0xFFB36A14), Color(0xFFF1A43C)],
-              ),
-              const _ExpertCategoryCard(
-                title: 'Househelp',
-                description:
-                    'For daily help, cleaning, and household assistance.',
-                icon: Icons.cleaning_services_rounded,
-                colors: [Color(0xFF0F7A6C), Color(0xFF49B9A9)],
-              ),
-              const _ExpertCategoryCard(
-                title: 'Real Estate agent',
-                description:
-                    'For property visits, rentals, and local agent support.',
-                icon: Icons.real_estate_agent_rounded,
-                colors: [Color(0xFF175F8A), Color(0xFF5BA9D7)],
-              ),
-              const SizedBox(height: sectionSpacing),
-            ],
             _RequestServiceCard(onRequestService: _openRequestServiceWhatsApp),
           ],
         ],
@@ -779,10 +760,26 @@ class _HomeBannerCarouselState extends State<_HomeBannerCarousel> {
   }
 }
 
-class ServiceTile extends StatelessWidget {
-  const ServiceTile({super.key, required this.service});
+class _ExpertCategoryCard extends StatelessWidget {
+  const _ExpertCategoryCard({required this.category, required this.colorIndex});
 
-  final ServiceItem service;
+  static const List<List<Color>> _categoryGradients = [
+    [Color(0xFFB36A14), Color(0xFFF1A43C)],
+    [Color(0xFF0F7A6C), Color(0xFF49B9A9)],
+    [Color(0xFF175F8A), Color(0xFF5BA9D7)],
+    [Color(0xFF7B3F98), Color(0xFFC27BE0)],
+  ];
+
+  final ExpertCategoryItem category;
+  final int colorIndex;
+
+  String get _description {
+    if (category.description.isNotEmpty) {
+      return category.description;
+    }
+
+    return 'Book trusted experts for ${category.title}.';
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -791,10 +788,13 @@ class ServiceTile extends StatelessWidget {
       child: InkWell(
         borderRadius: BorderRadius.circular(18),
         onTap: () {
-          Navigator.pushNamed(
-            context,
-            AppRoutes.productDetails,
-            arguments: service,
+          Navigator.of(context).push(
+            MaterialPageRoute<void>(
+              builder: (_) => ExpertCategoryScreen(
+                title: category.title,
+                categoryId: category.categoryId,
+              ),
+            ),
           );
         },
         child: Container(
@@ -820,33 +820,15 @@ class ServiceTile extends StatelessWidget {
                   decoration: BoxDecoration(
                     borderRadius: BorderRadius.circular(14),
                     gradient: LinearGradient(
-                      colors: service.colors,
+                      colors:
+                          _categoryGradients[colorIndex %
+                              _categoryGradients.length],
                       begin: Alignment.topLeft,
                       end: Alignment.bottomRight,
                     ),
                   ),
-                  child: Stack(
-                    children: [
-                      Positioned(
-                        top: 10,
-                        right: 10,
-                        child: Container(
-                          width: 14,
-                          height: 14,
-                          decoration: BoxDecoration(
-                            color: Colors.white.withValues(alpha: 0.18),
-                            shape: BoxShape.circle,
-                          ),
-                        ),
-                      ),
-                      Center(
-                        child: Icon(
-                          service.icon,
-                          color: Colors.white,
-                          size: 26,
-                        ),
-                      ),
-                    ],
+                  child: Center(
+                    child: _ExpertCategoryIcon(iconUrl: category.iconName),
                   ),
                 ),
                 const SizedBox(width: 10),
@@ -856,7 +838,7 @@ class ServiceTile extends StatelessWidget {
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       Text(
-                        service.title,
+                        category.title,
                         style: const TextStyle(
                           color: AppTheme.primaryTextColor,
                           fontSize: 15,
@@ -865,7 +847,7 @@ class ServiceTile extends StatelessWidget {
                       ),
                       const SizedBox(height: 3),
                       Text(
-                        service.description,
+                        _description,
                         style: const TextStyle(
                           color: AppTheme.secondaryTextColor,
                           fontSize: 12,
@@ -890,101 +872,37 @@ class ServiceTile extends StatelessWidget {
   }
 }
 
-class _ExpertCategoryCard extends StatelessWidget {
-  const _ExpertCategoryCard({
-    required this.title,
-    required this.description,
-    required this.icon,
-    required this.colors,
-  });
+class _ExpertCategoryIcon extends StatelessWidget {
+  const _ExpertCategoryIcon({required this.iconUrl});
 
-  final String title;
-  final String description;
-  final IconData icon;
-  final List<Color> colors;
+  final String iconUrl;
 
   @override
   Widget build(BuildContext context) {
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        borderRadius: BorderRadius.circular(18),
-        onTap: () {
-          Navigator.of(context).push(
-            MaterialPageRoute<void>(
-              builder: (_) => ExpertCategoryScreen(title: title),
-            ),
-          );
-        },
-        child: Container(
-          margin: const EdgeInsets.only(bottom: 10),
-          decoration: BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.circular(18),
-            boxShadow: const [
-              BoxShadow(
-                color: AppTheme.cardShadowColor,
-                blurRadius: 14,
-                offset: Offset(0, 6),
-              ),
-            ],
-          ),
-          child: Padding(
-            padding: const EdgeInsets.all(10),
-            child: Row(
-              children: [
-                Container(
-                  width: 64,
-                  height: 64,
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(14),
-                    gradient: LinearGradient(
-                      colors: colors,
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
-                    ),
-                  ),
-                  child: Center(
-                    child: Icon(icon, color: Colors.white, size: 26),
-                  ),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(
-                        title,
-                        style: const TextStyle(
-                          color: AppTheme.primaryTextColor,
-                          fontSize: 15,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                      const SizedBox(height: 3),
-                      Text(
-                        description,
-                        style: const TextStyle(
-                          color: AppTheme.secondaryTextColor,
-                          fontSize: 12,
-                          height: 1.3,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(width: 8),
-                const Icon(
-                  Icons.arrow_forward_ios_rounded,
-                  size: 16,
-                  color: AppTheme.secondaryTextColor,
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
+    final uri = Uri.tryParse(iconUrl);
+    final hasNetworkIcon =
+        uri != null && (uri.scheme == 'http' || uri.scheme == 'https');
+
+    if (!hasNetworkIcon) {
+      return const Icon(
+        FontAwesomeIcons.userTie,
+        color: Colors.white,
+        size: 24,
+      );
+    }
+
+    return Image.network(
+      iconUrl,
+      width: 28,
+      height: 28,
+      fit: BoxFit.contain,
+      errorBuilder: (context, error, stackTrace) {
+        return const Icon(
+          FontAwesomeIcons.userTie,
+          color: Colors.white,
+          size: 24,
+        );
+      },
     );
   }
 }
@@ -1351,9 +1269,12 @@ class SupportTab extends StatefulWidget {
 class _SupportTabState extends State<SupportTab>
     with RefreshDebounceMixin<SupportTab> {
   static const String _documentsBucket = 'documents';
+  static const Duration _tabClickRefreshDebounce = Duration(minutes: 1);
   List<Map<String, dynamic>> _requirements = const [];
+  HomeViewModel? _homeViewModel;
   String? _lastUserId;
   int? _lastIndex;
+  DateTime? _lastTabClickRefreshAt;
   bool _hasAutoLoaded = false;
   bool _isLoading = false;
   Object? _error;
@@ -1384,6 +1305,12 @@ class _SupportTabState extends State<SupportTab>
         successTitle: 'Payment Successful',
         successMessage: 'Your payment has been recorded successfully.',
       );
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _homeViewModel ??= context.read<HomeViewModel>();
+  }
 
   Future<_RequirementPaymentContext> _fetchRequirementPaymentContext(
     String orderId,
@@ -1655,6 +1582,23 @@ class _SupportTabState extends State<SupportTab>
         });
       }
     }
+  }
+
+  Future<void> _loadRequirementsFromTabClick(String userId) async {
+    if (_isLoading) {
+      return;
+    }
+
+    final now = DateTime.now();
+    final lastRefreshAt = _lastTabClickRefreshAt;
+    if (lastRefreshAt != null &&
+        now.difference(lastRefreshAt) < _tabClickRefreshDebounce) {
+      return;
+    }
+
+    _lastTabClickRefreshAt = now;
+    _hasAutoLoaded = true;
+    await _loadRequirements(userId);
   }
 
   void _scheduleLoad(String userId) {
@@ -2229,13 +2173,26 @@ class _SupportTabState extends State<SupportTab>
     final userId = authViewModel.user?.id;
     final bottomInset = MediaQuery.of(context).viewInsets.bottom;
 
+    homeViewModel.registerSupportRefreshAction(() async {
+      if (!mounted) {
+        return;
+      }
+      final currentUserId = context.read<AuthViewModel>().user?.id;
+      if (currentUserId == null || currentUserId.isEmpty) {
+        return;
+      }
+      await _loadRequirementsFromTabClick(currentUserId);
+    });
+
     if (userId == null || userId.isEmpty) {
       _requirements = const [];
       _lastUserId = null;
       _lastIndex = homeViewModel.currentIndex;
+      _lastTabClickRefreshAt = null;
       _hasAutoLoaded = false;
       _isLoading = false;
       _error = null;
+      homeViewModel.clearSupportRefreshAction();
       return const InfoTab(
         title: 'Requests',
         subtitle: 'Sign in to view and upload pending requirements.',
@@ -2247,6 +2204,7 @@ class _SupportTabState extends State<SupportTab>
       _requirements = const [];
       _error = null;
       _hasAutoLoaded = false;
+      _lastTabClickRefreshAt = null;
       _lastUserId = userId;
     }
 
@@ -2326,6 +2284,7 @@ class _SupportTabState extends State<SupportTab>
 
   @override
   void dispose() {
+    _homeViewModel?.clearSupportRefreshAction();
     _paymentFlowCoordinator.clearCallbacks();
     _requirementPaymentFlowLoading.dispose();
     super.dispose();
@@ -2544,19 +2503,161 @@ class ChatTab extends StatefulWidget {
   State<ChatTab> createState() => _ChatTabState();
 }
 
-class _ChatTabState extends State<ChatTab>
-    with RefreshDebounceMixin<ChatTab>, WidgetsBindingObserver {
+class _ChatTabState extends State<ChatTab> {
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) {
+        return;
+      }
+      final homeViewModel = context.read<HomeViewModel>();
+      final userId = context.read<AuthViewModel>().user?.id;
+      homeViewModel.syncExpertCategories();
+      homeViewModel.syncChatPreviews(userId);
+    });
+  }
+
+  String _chatCategoryLabel(String title) {
+    final trimmedTitle = title.trim();
+    if (trimmedTitle.isEmpty) {
+      return 'Specialist';
+    }
+
+    if (trimmedTitle.toLowerCase() == 'general query') {
+      return trimmedTitle;
+    }
+
+    if (trimmedTitle.toLowerCase().contains('specialist')) {
+      return trimmedTitle;
+    }
+
+    return '$trimmedTitle Specialist';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final authViewModel = context.watch<AuthViewModel>();
+    final homeViewModel = context.watch<HomeViewModel>();
+    final userId = authViewModel.user?.id;
+    final categories = homeViewModel.expertCategories
+        .where((category) => category.categoryId.isNotEmpty)
+        .toList(growable: false);
+
+    if (userId == null || userId.isEmpty) {
+      return const InfoTab(
+        title: 'Chat',
+        subtitle: 'Sign in to view and send messages.',
+        icon: Icons.chat_bubble_rounded,
+      );
+    }
+
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!context.mounted) {
+        return;
+      }
+      context.read<HomeViewModel>().syncChatPreviews(userId);
+    });
+
+    return SafeArea(
+      child: ListView(
+        padding: const EdgeInsets.fromLTRB(20, 18, 20, 20),
+        children: [
+          const Padding(
+            padding: EdgeInsets.only(bottom: 16),
+            child: Text(
+              'Chats',
+              style: TextStyle(
+                color: AppTheme.primaryTextColor,
+                fontSize: 24,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ),
+          _ChatListTile(
+            title: 'General Query',
+            preview: homeViewModel.chatPreviewForCategory(null),
+            userId: userId,
+            iconUrl: '',
+            onTap: () async {
+              await Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => ChatConversationScreen(
+                    title: 'General Query',
+                    userId: userId,
+                    categoryId: null,
+                    iconUrl: '',
+                  ),
+                ),
+              );
+              if (!context.mounted) {
+                return;
+              }
+              await homeViewModel.loadChatUnreadCount(userId);
+              await homeViewModel.loadChatPreviews(userId);
+            },
+          ),
+          ...categories.map(
+            (category) => _ChatListTile(
+              title: _chatCategoryLabel(category.title),
+              preview: homeViewModel.chatPreviewForCategory(
+                category.categoryId,
+              ),
+              userId: userId,
+              iconUrl: category.iconName,
+              onTap: () async {
+                await Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => ChatConversationScreen(
+                      title: _chatCategoryLabel(category.title),
+                      userId: userId,
+                      categoryId: category.categoryId,
+                      iconUrl: category.iconName,
+                    ),
+                  ),
+                );
+                if (!context.mounted) {
+                  return;
+                }
+                await homeViewModel.loadChatUnreadCount(userId);
+                await homeViewModel.loadChatPreviews(userId);
+              },
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class ChatConversationScreen extends StatefulWidget {
+  const ChatConversationScreen({
+    super.key,
+    required this.title,
+    required this.userId,
+    required this.categoryId,
+    required this.iconUrl,
+  });
+
+  final String title;
+  final String userId;
+  final String? categoryId;
+  final String iconUrl;
+
+  @override
+  State<ChatConversationScreen> createState() => _ChatConversationScreenState();
+}
+
+class _ChatConversationScreenState extends State<ChatConversationScreen>
+    with RefreshDebounceMixin<ChatConversationScreen>, WidgetsBindingObserver {
   static const int _pageSize = 10;
 
   final TextEditingController _messageController = TextEditingController();
   final ScrollController _scrollController = ScrollController();
   final List<Map<String, dynamic>> _messages = [];
-  String? _lastUserId;
-  int? _lastIndex;
   String? _conversationId;
   String? _subscribedConversationId;
   RealtimeChannel? _chatChannel;
-  bool _hasLoadedInSession = false;
   bool _isLoading = false;
   bool _isLoadingMore = false;
   bool _isSending = false;
@@ -2568,15 +2669,28 @@ class _ChatTabState extends State<ChatTab>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (!mounted) {
+        return;
+      }
+      _markChatRead(context.read<HomeViewModel>(), widget.userId);
+      _loadMessages(widget.userId, categoryId: widget.categoryId, reset: true);
+    });
   }
 
-  Future<String?> _fetchConversationId(String userId) async {
+  Future<String?> _fetchConversationId(
+    String userId,
+    String? categoryId,
+  ) async {
     try {
-      final response = await Supabase.instance.client
+      var query = Supabase.instance.client
           .from('conversations')
           .select('conversation_id')
-          .eq('user_id', userId)
-          .maybeSingle();
+          .eq('user_id', userId);
+      query = categoryId == null || categoryId.isEmpty
+          ? query.filter('category_id', 'is', null)
+          : query.eq('category_id', categoryId);
+      final response = await query.maybeSingle();
 
       final conversationId = (response?['conversation_id'] ?? '')
           .toString()
@@ -2679,18 +2793,19 @@ class _ChatTabState extends State<ChatTab>
 
             _appendMessage(message);
 
-            final authViewModel = context.read<AuthViewModel>();
             final homeViewModel = context.read<HomeViewModel>();
-            final userId = authViewModel.user?.id;
             final senderId = (message['sender_id'] ?? '').toString().trim();
-            if (userId == null ||
-                userId.isEmpty ||
-                senderId == userId ||
-                homeViewModel.currentIndex != HomeViewModel.chatTabIndex) {
+            if (senderId == widget.userId) {
               return;
             }
 
-            unawaited(homeViewModel.resetChatUnreadCount(userId));
+            unawaited(
+              homeViewModel.resetChatUnreadCount(
+                widget.userId,
+                categoryId: widget.categoryId,
+                filterByCategory: true,
+              ),
+            );
           },
         )
         .subscribe((status, error) {
@@ -2701,7 +2816,11 @@ class _ChatTabState extends State<ChatTab>
         });
   }
 
-  Future<void> _loadMessages(String userId, {bool reset = false}) async {
+  Future<void> _loadMessages(
+    String userId, {
+    required String? categoryId,
+    bool reset = false,
+  }) async {
     if ((_isLoading || _isLoadingMore) && !reset) {
       return;
     }
@@ -2726,7 +2845,7 @@ class _ChatTabState extends State<ChatTab>
 
     try {
       final conversationId =
-          _conversationId ?? await _fetchConversationId(userId);
+          _conversationId ?? await _fetchConversationId(userId, categoryId);
       _conversationId = conversationId;
       if (conversationId == null) {
         if (reset && mounted) {
@@ -2781,21 +2900,18 @@ class _ChatTabState extends State<ChatTab>
     }
   }
 
-  void _scheduleLoad(String userId) {
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) {
-        return;
-      }
-      _loadMessages(userId, reset: true);
-    });
-  }
-
-  Future<Map<String, dynamic>> _ensureConversationForSend(String userId) async {
-    final existingConversation = await Supabase.instance.client
+  Future<Map<String, dynamic>> _ensureConversation(
+    String userId,
+    String? categoryId,
+  ) async {
+    var query = Supabase.instance.client
         .from('conversations')
         .select('conversation_id, support_unread')
-        .eq('user_id', userId)
-        .maybeSingle();
+        .eq('user_id', userId);
+    query = categoryId == null || categoryId.isEmpty
+        ? query.filter('category_id', 'is', null)
+        : query.eq('category_id', categoryId);
+    final existingConversation = await query.maybeSingle();
 
     if (existingConversation != null) {
       final conversation = Map<String, dynamic>.from(existingConversation);
@@ -2811,6 +2927,7 @@ class _ChatTabState extends State<ChatTab>
         .from('conversations')
         .insert({
           'user_id': userId,
+          'category_id': categoryId,
           'user_unread': 0,
           'support_unread': 0,
           'modified_at': DateTime.now().toIso8601String(),
@@ -2860,7 +2977,11 @@ class _ChatTabState extends State<ChatTab>
       if (!mounted) {
         return;
       }
-      homeViewModel.resetChatUnreadCount(userId);
+      homeViewModel.resetChatUnreadCount(
+        userId,
+        categoryId: widget.categoryId,
+        filterByCategory: true,
+      );
     });
   }
 
@@ -2869,14 +2990,7 @@ class _ChatTabState extends State<ChatTab>
       return;
     }
 
-    final authViewModel = context.read<AuthViewModel>();
     final homeViewModel = context.read<HomeViewModel>();
-    final userId = authViewModel.user?.id;
-    if (userId == null ||
-        userId.isEmpty ||
-        homeViewModel.currentIndex != HomeViewModel.chatTabIndex) {
-      return;
-    }
 
     await _removeChatChannel();
     if (!mounted) {
@@ -2884,11 +2998,15 @@ class _ChatTabState extends State<ChatTab>
     }
 
     _hasResetUnreadForActiveSession = false;
-    _markChatRead(homeViewModel, userId);
-    await _loadMessages(userId, reset: true);
+    _markChatRead(homeViewModel, widget.userId);
+    await _loadMessages(
+      widget.userId,
+      categoryId: widget.categoryId,
+      reset: true,
+    );
   }
 
-  Future<void> _sendMessage(String userId) async {
+  Future<void> _sendMessage() async {
     if (PaymentGatewayConfig.isChatSendingDisabled) {
       if (!mounted) {
         return;
@@ -2907,12 +3025,14 @@ class _ChatTabState extends State<ChatTab>
       return;
     }
 
+    final categoryId = widget.categoryId;
+
     setState(() {
       _isSending = true;
     });
 
     try {
-      final conversation = await _ensureConversationForSend(userId);
+      final conversation = await _ensureConversation(widget.userId, categoryId);
       final conversationId = (conversation['conversation_id'] ?? '').toString();
       final currentSupportUnread =
           int.tryParse((conversation['support_unread'] ?? 0).toString()) ?? 0;
@@ -2921,7 +3041,7 @@ class _ChatTabState extends State<ChatTab>
           .from('chats')
           .insert({
             'conversation_id': conversationId,
-            'sender_id': userId,
+            'sender_id': widget.userId,
             'message': message,
           })
           .select('message_id, conversation_id, message, sender_id, created_at')
@@ -2931,7 +3051,7 @@ class _ChatTabState extends State<ChatTab>
       if (messageId.isNotEmpty && conversationId.isNotEmpty) {
         await _updateConversationAfterSend(
           conversationId,
-          userId,
+          widget.userId,
           messageId,
           currentSupportUnread,
         );
@@ -2995,305 +3115,210 @@ class _ChatTabState extends State<ChatTab>
     });
   }
 
+  String _chatTitle(String title) {
+    final trimmedTitle = title.trim();
+    if (trimmedTitle.isEmpty) {
+      return 'Specialist';
+    }
+
+    if (trimmedTitle.toLowerCase().contains('specialist')) {
+      return trimmedTitle;
+    }
+
+    return '$trimmedTitle Specialist';
+  }
+
   @override
   Widget build(BuildContext context) {
-    final authViewModel = context.watch<AuthViewModel>();
-    final homeViewModel = context.watch<HomeViewModel>();
-    final userId = authViewModel.user?.id;
     final bottomInset = MediaQuery.of(context).viewInsets.bottom;
     final isChatSendingDisabled = PaymentGatewayConfig.isChatSendingDisabled;
 
-    if (userId == null || userId.isEmpty) {
-      _messages.clear();
-      _lastUserId = null;
-      _lastIndex = homeViewModel.currentIndex;
-      _conversationId = null;
-      unawaited(_removeChatChannel());
-      _hasLoadedInSession = false;
-      _isLoading = false;
-      _isLoadingMore = false;
-      _isSending = false;
-      _hasMoreMessages = true;
-      _error = null;
-      return const InfoTab(
-        title: 'Chat',
-        subtitle: 'Sign in to view and send messages.',
-        icon: Icons.chat_bubble_rounded,
-      );
-    }
-
-    if (_lastUserId != userId) {
-      _messages.clear();
-      _error = null;
-      _conversationId = null;
-      _hasLoadedInSession = false;
-      _hasMoreMessages = true;
-      _hasResetUnreadForActiveSession = false;
-      _lastUserId = userId;
-      unawaited(_removeChatChannel());
-    }
-
-    final isChatActive =
-        homeViewModel.currentIndex == HomeViewModel.chatTabIndex;
-    final didJustOpenChat =
-        isChatActive && _lastIndex != HomeViewModel.chatTabIndex;
-    final shouldLoad =
-        isChatActive &&
-        !_hasLoadedInSession &&
-        _lastIndex != HomeViewModel.chatTabIndex;
-
-    if (shouldLoad) {
-      _hasLoadedInSession = true;
-      _scheduleLoad(userId);
-    }
-    if (isChatActive) {
-      _markChatRead(homeViewModel, userId);
-      if (didJustOpenChat && !shouldLoad) {
-        WidgetsBinding.instance.addPostFrameCallback((_) {
-          _scrollToBottom();
-        });
-      }
-    } else {
-      _hasResetUnreadForActiveSession = false;
-    }
-    _lastIndex = homeViewModel.currentIndex;
-
-    return SafeArea(
-      child: AnimatedPadding(
-        duration: const Duration(milliseconds: 180),
-        curve: Curves.easeOut,
-        padding: EdgeInsets.fromLTRB(20, 18, 20, 20 + bottomInset),
-        child: Column(
-          children: [
-            Padding(
-              padding: const EdgeInsets.only(bottom: 16),
-              child: Row(
-                children: [
-                  const Expanded(
-                    child: Text(
-                      'Chat',
-                      style: TextStyle(
-                        color: AppTheme.primaryTextColor,
-                        fontSize: 24,
-                        fontWeight: FontWeight.w700,
-                      ),
+    return Scaffold(
+      backgroundColor: AppTheme.backgroundColor,
+      appBar: AppBar(
+        title: Text(_chatTitle(widget.title)),
+        actions: [
+          IconButton(
+            onPressed: _isLoading || isRefreshDebouncing
+                ? null
+                : () => runDebouncedRefresh(
+                    () => _loadMessages(
+                      widget.userId,
+                      categoryId: widget.categoryId,
+                      reset: true,
                     ),
                   ),
-                  IconButton(
-                    onPressed: _isLoading || isRefreshDebouncing
-                        ? null
-                        : () => runDebouncedRefresh(
-                            () => _loadMessages(userId, reset: true),
-                          ),
-                    icon: const Icon(
-                      Icons.refresh_rounded,
-                      color: AppTheme.seedColor,
-                    ),
-                    tooltip: 'Refresh chat',
-                  ),
-                ],
-              ),
-            ),
-            Container(
-              width: double.infinity,
-              margin: const EdgeInsets.only(bottom: 16),
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.zero,
-                boxShadow: const [
-                  BoxShadow(
-                    color: AppTheme.cardShadowColor,
-                    blurRadius: 16,
-                    offset: Offset(0, 8),
-                  ),
-                ],
-              ),
-              child: Row(
-                children: [
-                  Container(
-                    width: 52,
-                    height: 52,
-                    decoration: const BoxDecoration(
-                      shape: BoxShape.circle,
-                      gradient: LinearGradient(
-                        colors: [AppTheme.seedColor, Color(0xFF63A8DA)],
-                        begin: Alignment.topLeft,
-                        end: Alignment.bottomRight,
-                      ),
-                    ),
-                    child: const Icon(
-                      Icons.support_agent_rounded,
-                      color: Colors.white,
-                      size: 28,
-                    ),
-                  ),
-                  const SizedBox(width: 14),
-                  const Expanded(
-                    child: Text(
-                      'Customer support',
-                      style: TextStyle(
-                        color: AppTheme.primaryTextColor,
-                        fontSize: 17,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            Expanded(
-              child: _messages.isEmpty
-                  ? _ChatStateView(
-                      isLoading: _isLoading,
-                      hasError: _error != null,
-                    )
-                  : ListView.builder(
-                      controller: _scrollController,
-                      padding: const EdgeInsets.only(top: 4, bottom: 12),
-                      itemCount: _messages.length + (_hasMoreMessages ? 1 : 0),
-                      itemBuilder: (context, index) {
-                        if (_hasMoreMessages && index == 0) {
-                          return Padding(
-                            padding: const EdgeInsets.only(bottom: 12),
-                            child: Center(
-                              child: TextButton(
-                                onPressed: _isLoadingMore
-                                    ? null
-                                    : () => _loadMessages(userId),
-                                child: _isLoadingMore
-                                    ? const SizedBox(
-                                        width: 18,
-                                        height: 18,
-                                        child: CircularProgressIndicator(
-                                          strokeWidth: 2,
+            icon: const Icon(Icons.refresh_rounded, color: AppTheme.seedColor),
+            tooltip: 'Refresh chat',
+          ),
+        ],
+      ),
+      body: SafeArea(
+        child: AnimatedPadding(
+          duration: const Duration(milliseconds: 180),
+          curve: Curves.easeOut,
+          padding: EdgeInsets.fromLTRB(20, 12, 20, 20 + bottomInset),
+          child: Column(
+            children: [
+              Expanded(
+                child: _messages.isEmpty
+                    ? _ChatStateView(
+                        isLoading: _isLoading,
+                        hasError: _error != null,
+                        emptyMessage: 'No messages yet.',
+                      )
+                    : ListView.builder(
+                        controller: _scrollController,
+                        padding: const EdgeInsets.only(top: 4, bottom: 12),
+                        itemCount:
+                            _messages.length + (_hasMoreMessages ? 1 : 0),
+                        itemBuilder: (context, index) {
+                          if (_hasMoreMessages && index == 0) {
+                            return Padding(
+                              padding: const EdgeInsets.only(bottom: 12),
+                              child: Center(
+                                child: TextButton(
+                                  onPressed: _isLoadingMore
+                                      ? null
+                                      : () {
+                                          _loadMessages(
+                                            widget.userId,
+                                            categoryId: widget.categoryId,
+                                          );
+                                        },
+                                  child: _isLoadingMore
+                                      ? const SizedBox(
+                                          width: 18,
+                                          height: 18,
+                                          child: CircularProgressIndicator(
+                                            strokeWidth: 2,
+                                          ),
+                                        )
+                                      : const Text(
+                                          'Load more',
+                                          style: TextStyle(
+                                            fontWeight: FontWeight.w700,
+                                          ),
                                         ),
-                                      )
-                                    : const Text(
-                                        'Load more',
-                                        style: TextStyle(
-                                          fontWeight: FontWeight.w700,
-                                        ),
-                                      ),
-                              ),
-                            ),
-                          );
-                        }
-
-                        final messageIndex = _hasMoreMessages
-                            ? index - 1
-                            : index;
-                        final message = _messages[messageIndex];
-                        final isReceived =
-                            (message['sender_id'] ?? '').toString() != userId;
-                        return _ChatBubble(
-                          message: (message['message'] ?? '').toString(),
-                          isReceived: isReceived,
-                        );
-                      },
-                    ),
-            ),
-            const SizedBox(height: 12),
-            if (isChatSendingDisabled)
-              Container(
-                width: double.infinity,
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 14,
-                  vertical: 14,
-                ),
-                decoration: BoxDecoration(
-                  color: const Color(0xFFFFF4E5),
-                  borderRadius: BorderRadius.circular(18),
-                  border: Border.all(color: const Color(0xFFFFD8A8)),
-                ),
-                child: const Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Padding(
-                      padding: EdgeInsets.only(top: 2),
-                      child: Icon(
-                        Icons.info_outline_rounded,
-                        color: Color(0xFFB56A00),
-                        size: 20,
-                      ),
-                    ),
-                    SizedBox(width: 10),
-                    Expanded(
-                      child: Text(
-                        'Feature is disabled for now. Will be activated soon.',
-                        style: TextStyle(
-                          color: Color(0xFF8A5200),
-                          fontSize: 14,
-                          fontWeight: FontWeight.w600,
-                          height: 1.4,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              )
-            else
-              Container(
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(22),
-                  boxShadow: const [
-                    BoxShadow(
-                      color: AppTheme.cardShadowColor,
-                      blurRadius: 16,
-                      offset: Offset(0, 8),
-                    ),
-                  ],
-                ),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: TextField(
-                        controller: _messageController,
-                        minLines: 1,
-                        maxLines: 4,
-                        decoration: const InputDecoration(
-                          hintText: 'Type a message',
-                          border: InputBorder.none,
-                          isCollapsed: true,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    SizedBox(
-                      height: 42,
-                      child: ElevatedButton(
-                        onPressed: _isSending
-                            ? null
-                            : () => _sendMessage(userId),
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: AppTheme.seedColor,
-                          foregroundColor: Colors.white,
-                          elevation: 0,
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(14),
-                          ),
-                        ),
-                        child: _isSending
-                            ? const SizedBox(
-                                width: 18,
-                                height: 18,
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 2,
-                                  color: Colors.white,
                                 ),
-                              )
-                            : const Text(
-                                'Send',
-                                style: TextStyle(fontWeight: FontWeight.w700),
                               ),
+                            );
+                          }
+
+                          final messageIndex = _hasMoreMessages
+                              ? index - 1
+                              : index;
+                          final message = _messages[messageIndex];
+                          final isReceived =
+                              (message['sender_id'] ?? '').toString() !=
+                              widget.userId;
+                          return _ChatBubble(
+                            message: (message['message'] ?? '').toString(),
+                            isReceived: isReceived,
+                          );
+                        },
                       ),
-                    ),
-                  ],
-                ),
               ),
-          ],
+              const SizedBox(height: 12),
+              if (isChatSendingDisabled)
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 14,
+                  ),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFFFF4E5),
+                    borderRadius: BorderRadius.circular(18),
+                    border: Border.all(color: const Color(0xFFFFD8A8)),
+                  ),
+                  child: const Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Padding(
+                        padding: EdgeInsets.only(top: 2),
+                        child: Icon(
+                          Icons.info_outline_rounded,
+                          color: Color(0xFFB56A00),
+                          size: 20,
+                        ),
+                      ),
+                      SizedBox(width: 10),
+                      Expanded(
+                        child: Text(
+                          'Feature is disabled for now. Will be activated soon.',
+                          style: TextStyle(
+                            color: Color(0xFF8A5200),
+                            fontSize: 14,
+                            fontWeight: FontWeight.w600,
+                            height: 1.4,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                )
+              else
+                Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(22),
+                    boxShadow: const [
+                      BoxShadow(
+                        color: AppTheme.cardShadowColor,
+                        blurRadius: 16,
+                        offset: Offset(0, 8),
+                      ),
+                    ],
+                  ),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: TextField(
+                          controller: _messageController,
+                          minLines: 1,
+                          maxLines: 4,
+                          decoration: const InputDecoration(
+                            hintText: 'Type a message',
+                            border: InputBorder.none,
+                            isCollapsed: true,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      SizedBox(
+                        height: 42,
+                        child: ElevatedButton(
+                          onPressed: _isSending ? null : () => _sendMessage(),
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: AppTheme.seedColor,
+                            foregroundColor: Colors.white,
+                            elevation: 0,
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(14),
+                            ),
+                          ),
+                          child: _isSending
+                              ? const SizedBox(
+                                  width: 18,
+                                  height: 18,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                    color: Colors.white,
+                                  ),
+                                )
+                              : const Text(
+                                  'Send',
+                                  style: TextStyle(fontWeight: FontWeight.w700),
+                                ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+            ],
+          ),
         ),
       ),
     );
@@ -3301,10 +3326,15 @@ class _ChatTabState extends State<ChatTab>
 }
 
 class _ChatStateView extends StatelessWidget {
-  const _ChatStateView({required this.isLoading, required this.hasError});
+  const _ChatStateView({
+    required this.isLoading,
+    required this.hasError,
+    required this.emptyMessage,
+  });
 
   final bool isLoading;
   final bool hasError;
+  final String emptyMessage;
 
   @override
   Widget build(BuildContext context) {
@@ -3325,13 +3355,129 @@ class _ChatStateView extends StatelessWidget {
       );
     }
 
-    return const Center(
+    return Center(
       child: Padding(
-        padding: EdgeInsets.all(24),
+        padding: const EdgeInsets.all(24),
         child: Text(
-          'No messages yet.',
-          style: TextStyle(color: AppTheme.secondaryTextColor, fontSize: 15),
+          emptyMessage,
+          style: const TextStyle(
+            color: AppTheme.secondaryTextColor,
+            fontSize: 15,
+          ),
           textAlign: TextAlign.center,
+        ),
+      ),
+    );
+  }
+}
+
+class _ChatListTile extends StatelessWidget {
+  const _ChatListTile({
+    required this.title,
+    required this.preview,
+    required this.userId,
+    required this.iconUrl,
+    required this.onTap,
+  });
+
+  final String title;
+  final ChatPreview? preview;
+  final String userId;
+  final String iconUrl;
+  final VoidCallback onTap;
+
+  Widget _buildSubtitle() {
+    const subtitleStyle = TextStyle(
+      color: AppTheme.secondaryTextColor,
+      fontSize: 12,
+      height: 1.3,
+    );
+    final currentPreview = preview;
+    if (currentPreview == null) {
+      return const Text('Tap to open conversation', style: subtitleStyle);
+    }
+
+    if (currentPreview.senderId != userId) {
+      return Text(currentPreview.message, style: subtitleStyle);
+    }
+
+    return Text.rich(
+      TextSpan(
+        children: [
+          const TextSpan(
+            text: 'You: ',
+            style: TextStyle(fontWeight: FontWeight.w700),
+          ),
+          TextSpan(text: currentPreview.message),
+        ],
+      ),
+      style: subtitleStyle,
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(18),
+        onTap: onTap,
+        child: Container(
+          margin: const EdgeInsets.only(bottom: 10),
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(18),
+            boxShadow: const [
+              BoxShadow(
+                color: AppTheme.cardShadowColor,
+                blurRadius: 14,
+                offset: Offset(0, 6),
+              ),
+            ],
+          ),
+          child: Row(
+            children: [
+              Container(
+                width: 54,
+                height: 54,
+                decoration: const BoxDecoration(
+                  shape: BoxShape.circle,
+                  gradient: LinearGradient(
+                    colors: [AppTheme.seedColor, Color(0xFF63A8DA)],
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                  ),
+                ),
+                child: Center(child: _ExpertCategoryIcon(iconUrl: iconUrl)),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      title,
+                      style: const TextStyle(
+                        color: AppTheme.primaryTextColor,
+                        fontSize: 16,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    const SizedBox(height: 3),
+                    _buildSubtitle(),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              const Icon(
+                Icons.arrow_forward_ios_rounded,
+                size: 16,
+                color: AppTheme.secondaryTextColor,
+              ),
+            ],
+          ),
         ),
       ),
     );

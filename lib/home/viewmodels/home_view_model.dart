@@ -6,8 +6,16 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:doorsy/app_logger.dart';
 
 import '../models/banner_item.dart';
+import '../models/expert_category_item.dart';
 import '../models/news_item.dart';
 import '../models/service_item.dart';
+
+class ChatPreview {
+  const ChatPreview({required this.message, required this.senderId});
+
+  final String message;
+  final String senderId;
+}
 
 class HomeViewModel extends ChangeNotifier {
   HomeViewModel() {
@@ -32,8 +40,9 @@ class HomeViewModel extends ChangeNotifier {
   bool _isLoadingNews = false;
   bool _isLoadingBanners = false;
   bool _isLoadingChatUnreadCount = false;
+  bool _isLoadingChatPreviews = false;
   bool _isLoadingNotificationUnreadCount = false;
-  bool _hasLoadedBookExpertsFlag = false;
+  bool _hasLoadedExpertCategories = false;
   bool _hasLoadedNewsPreview = false;
   bool _hasLoadedBanners = false;
   String? _productsError;
@@ -41,17 +50,20 @@ class HomeViewModel extends ChangeNotifier {
   String? _bannersError;
   List<ServiceItem> _services = const [];
   List<ServiceItem> _personalizedServices = const [];
+  List<ExpertCategoryItem> _expertCategories = const [];
   List<NewsItem> _latestNews = const [];
   List<BannerItem> _banners = const [];
+  Map<String, ChatPreview> _chatPreviews = const {};
   int _chatUnreadCount = 0;
   int _notificationUnreadCount = 0;
-  bool _showBookExperts = false;
   String? _loadedProductsForUserId;
   String? _pendingProductsForUserId;
   String? _loadedChatUnreadForUserId;
+  String? _loadedChatPreviewsForUserId;
   String? _subscribedChatUnreadForUserId;
   String? _loadedNotificationUnreadForUserId;
   RealtimeChannel? _chatUnreadChannel;
+  Future<void> Function()? _supportRefreshAction;
   Future<void> Function()? _ordersRefreshAction;
 
   int get currentIndex => _currentIndex;
@@ -67,11 +79,21 @@ class HomeViewModel extends ChangeNotifier {
   List<ServiceItem> get services => List.unmodifiable(_services);
   List<ServiceItem> get personalizedServices =>
       List.unmodifiable(_personalizedServices);
+  List<ExpertCategoryItem> get expertCategories =>
+      List.unmodifiable(_expertCategories);
   List<NewsItem> get latestNews => List.unmodifiable(_latestNews);
   List<BannerItem> get banners => List.unmodifiable(_banners);
   int get chatUnreadCount => _chatUnreadCount;
   int get notificationUnreadCount => _notificationUnreadCount;
-  bool get showBookExperts => _showBookExperts;
+
+  static String _chatPreviewKey(String? categoryId) {
+    final normalizedCategoryId = categoryId?.trim() ?? '';
+    return normalizedCategoryId.isEmpty ? '__general__' : normalizedCategoryId;
+  }
+
+  ChatPreview? chatPreviewForCategory(String? categoryId) {
+    return _chatPreviews[_chatPreviewKey(categoryId)];
+  }
 
   Future<void> loadProducts([String? userId]) async {
     _isLoadingProducts = true;
@@ -196,35 +218,46 @@ class HomeViewModel extends ChangeNotifier {
     await loadBanners();
   }
 
-  Future<void> loadBookExpertsFlag() async {
+  Future<void> loadExpertCategories() async {
     try {
       final response = await Supabase.instance.client
-          .from('flags')
-          .select('flag_value')
-          .eq('flag', 'book_experts')
-          .maybeSingle();
+          .from('categories')
+          .select(
+            'category_id, category_name, category_description, category_icon',
+          )
+          .order('category_name');
 
-      final rawValue = response?['flag_value'];
-      final parsedValue = rawValue is bool
-          ? rawValue
-          : rawValue.toString().trim().toLowerCase() == 'true';
-
-      _showBookExperts = parsedValue;
+      final seenCategories = <String>{};
+      _expertCategories = List<Map<String, dynamic>>.from(response)
+          .map(ExpertCategoryItem.fromMap)
+          .where((item) {
+            final normalizedCategory = item.categoryId.isNotEmpty
+                ? item.categoryId.toLowerCase()
+                : item.title.toLowerCase();
+            if (item.title.isEmpty ||
+                normalizedCategory.isEmpty ||
+                seenCategories.contains(normalizedCategory)) {
+              return false;
+            }
+            seenCategories.add(normalizedCategory);
+            return true;
+          })
+          .toList(growable: false);
     } catch (error) {
-      AppLogger.log('Book experts flag load failed: $error');
-      _showBookExperts = false;
+      AppLogger.log('Expert categories load failed: $error');
+      _expertCategories = const [];
     } finally {
-      _hasLoadedBookExpertsFlag = true;
+      _hasLoadedExpertCategories = true;
       notifyListeners();
     }
   }
 
-  Future<void> syncBookExpertsFlag() async {
-    if (_hasLoadedBookExpertsFlag) {
+  Future<void> syncExpertCategories() async {
+    if (_hasLoadedExpertCategories) {
       return;
     }
 
-    await loadBookExpertsFlag();
+    await loadExpertCategories();
   }
 
   Future<void> loadLatestNewsPreview() async {
@@ -284,11 +317,13 @@ class HomeViewModel extends ChangeNotifier {
       final response = await Supabase.instance.client
           .from('conversations')
           .select('user_unread')
-          .eq('user_id', userId)
-          .maybeSingle();
+          .eq('user_id', userId);
 
-      _chatUnreadCount =
-          int.tryParse((response?['user_unread'] ?? 0).toString()) ?? 0;
+      _chatUnreadCount = List<Map<String, dynamic>>.from(response).fold<int>(
+        0,
+        (total, item) =>
+            total + (int.tryParse((item['user_unread'] ?? 0).toString()) ?? 0),
+      );
       _loadedChatUnreadForUserId = userId;
     } catch (_) {
       _chatUnreadCount = 0;
@@ -298,15 +333,79 @@ class HomeViewModel extends ChangeNotifier {
     }
   }
 
-  void _updateChatUnreadFromRecord(Map<String, dynamic> record) {
-    final unreadCount =
-        int.tryParse((record['user_unread'] ?? 0).toString()) ?? 0;
-    if (_chatUnreadCount == unreadCount) {
+  Future<void> loadChatPreviews(String userId) async {
+    if (userId.isEmpty || _isLoadingChatPreviews) {
       return;
     }
 
-    _chatUnreadCount = unreadCount;
-    notifyListeners();
+    _isLoadingChatPreviews = true;
+
+    try {
+      final conversationResponse = await Supabase.instance.client
+          .from('conversations')
+          .select(
+            'category_id, last_message:chats!conversations_message_id_fkey(message, sender_id)',
+          )
+          .eq('user_id', userId);
+
+      final conversations = List<Map<String, dynamic>>.from(
+        conversationResponse,
+      );
+      final previews = <String, ChatPreview>{};
+      for (final conversation in conversations) {
+        final lastMessage = conversation['last_message'];
+        if (lastMessage is! Map<String, dynamic>) {
+          continue;
+        }
+
+        final text = (lastMessage['message'] ?? '').toString().trim();
+        if (text.isEmpty) {
+          continue;
+        }
+
+        previews[_chatPreviewKey(
+          (conversation['category_id'] ?? '').toString(),
+        )] = ChatPreview(
+          message: text,
+          senderId: (lastMessage['sender_id'] ?? '').toString().trim(),
+        );
+      }
+
+      _chatPreviews = Map<String, ChatPreview>.unmodifiable(previews);
+      _loadedChatPreviewsForUserId = userId;
+      notifyListeners();
+    } catch (error) {
+      AppLogger.log('Chat previews load failed: $error');
+    } finally {
+      _isLoadingChatPreviews = false;
+    }
+  }
+
+  Future<void> syncChatPreviews(String? userId) async {
+    if (userId == null || userId.isEmpty) {
+      if (_chatPreviews.isNotEmpty || _loadedChatPreviewsForUserId != null) {
+        _chatPreviews = const {};
+        _loadedChatPreviewsForUserId = null;
+        notifyListeners();
+      }
+      return;
+    }
+
+    if (_loadedChatPreviewsForUserId == userId || _isLoadingChatPreviews) {
+      return;
+    }
+
+    await loadChatPreviews(userId);
+  }
+
+  void _updateChatUnreadFromRecord(Map<String, dynamic> record) {
+    final userId = (record['user_id'] ?? '').toString().trim();
+    if (userId.isEmpty) {
+      return;
+    }
+
+    unawaited(loadChatUnreadCount(userId));
+    unawaited(loadChatPreviews(userId));
   }
 
   Future<void> _removeChatUnreadChannel() async {
@@ -375,22 +474,28 @@ class HomeViewModel extends ChangeNotifier {
     await loadChatUnreadCount(userId);
   }
 
-  Future<void> resetChatUnreadCount(String userId) async {
+  Future<void> resetChatUnreadCount(
+    String userId, {
+    String? categoryId,
+    bool filterByCategory = false,
+  }) async {
     if (userId.isEmpty) {
       return;
     }
 
-    if (_chatUnreadCount != 0) {
-      _chatUnreadCount = 0;
-      notifyListeners();
-    }
-
     try {
-      await Supabase.instance.client
+      var query = Supabase.instance.client
           .from('conversations')
           .update({'user_unread': 0})
           .eq('user_id', userId);
+      if (filterByCategory) {
+        query = categoryId == null || categoryId.isEmpty
+            ? query.filter('category_id', 'is', null)
+            : query.eq('category_id', categoryId);
+      }
+      await query;
       _loadedChatUnreadForUserId = userId;
+      await loadChatUnreadCount(userId);
     } catch (_) {}
   }
 
@@ -469,6 +574,18 @@ class HomeViewModel extends ChangeNotifier {
 
   void requestOrdersRefresh() {
     _ordersRefreshAction?.call();
+  }
+
+  void requestSupportRefresh() {
+    _supportRefreshAction?.call();
+  }
+
+  void registerSupportRefreshAction(Future<void> Function() action) {
+    _supportRefreshAction = action;
+  }
+
+  void clearSupportRefreshAction() {
+    _supportRefreshAction = null;
   }
 
   void registerOrdersRefreshAction(Future<void> Function() action) {
