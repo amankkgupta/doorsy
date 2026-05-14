@@ -7,6 +7,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:doorsy/app_logger.dart';
 import 'package:doorsy/app_constants.dart';
 import 'package:doorsy/notifications/notification_service.dart';
+import 'package:doorsy/payments/payment_gateway_config.dart';
 
 class AuthViewModel extends ChangeNotifier {
   AuthViewModel() {
@@ -320,6 +321,11 @@ class AuthViewModel extends ChangeNotifier {
       await NotificationService.requestPermissionAfterSignIn();
       if (_user != null) {
         await NotificationService.bindUserAndSyncToken(_user!.id);
+        // Re-fetch server-side feature flags (requires authenticated user).
+        // PaymentGatewayConfig reads flags including `is_chat_enable` —
+        // await initialize here so UI rebuild (notifyListeners below)
+        // will pick up the refreshed flag values immediately after sign-in.
+        await PaymentGatewayConfig.initialize();
       }
       _errorMessage = null;
     } on AuthException catch (error) {

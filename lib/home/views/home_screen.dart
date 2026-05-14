@@ -3141,6 +3141,7 @@ class _ChatConversationScreenState extends State<ChatConversationScreen>
     final isChatSendingDisabled = PaymentGatewayConfig.isChatSendingDisabled;
 
     return Scaffold(
+      resizeToAvoidBottomInset: false,
       backgroundColor: AppTheme.backgroundColor,
       appBar: AppBar(
         title: Text(_chatTitle(widget.title)),
