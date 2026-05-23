@@ -586,7 +586,7 @@ class _HomeTabState extends State<HomeTab> {
               const SizedBox(height: sectionSpacing),
             ],
             const Text(
-              'Popular service',
+              'Popular services',
               style: TextStyle(
                 color: AppTheme.primaryTextColor,
                 fontSize: 20,
