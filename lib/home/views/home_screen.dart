@@ -2362,7 +2362,7 @@ class _SupportStateView extends StatelessWidget {
       );
     }
 
-    return const Center(
+    return Center(
       child: Padding(
         padding: EdgeInsets.all(24),
         child: Text(
@@ -3031,6 +3031,81 @@ class _ChatConversationScreenState extends State<ChatConversationScreen>
     );
   }
 
+  Future<List<String>> _fetchAdminIdsForCategory(String? categoryId) async {
+    final normalizedCategoryId = (categoryId ?? '').trim();
+    if (normalizedCategoryId.isEmpty) {
+      return const [];
+    }
+
+    try {
+      final response = await Supabase.instance.client
+          .from('admins')
+          .select('admin_id')
+          .eq('category_id', normalizedCategoryId);
+
+      final rows = List<Map<String, dynamic>>.from(response);
+      final ids = rows
+          .map((row) => (row['admin_id'] ?? '').toString().trim())
+          .where((id) => id.isNotEmpty)
+          .toSet()
+          .toList(growable: false);
+      return ids;
+    } catch (error) {
+      AppLogger.log('Admin lookup failed: $error');
+      return const [];
+    }
+  }
+
+  Future<List<Map<String, dynamic>>> _fetchAdminFcmTokenStatuses(
+    List<String> adminIds,
+  ) async {
+    if (adminIds.isEmpty) {
+      return const [];
+    }
+
+    try {
+      final response = await Supabase.instance.client
+          .from('fcmtokens')
+          .select('fcmtoken, is_active')
+          .inFilter('user_id', adminIds);
+
+      return List<Map<String, dynamic>>.from(response);
+    } catch (error) {
+      AppLogger.log('Admin FCM token fetch failed: $error');
+      return const [];
+    }
+  }
+
+  Future<void> _notifyAdminIfInactive(String? categoryId, String title) async {
+    final adminIds = await _fetchAdminIdsForCategory(categoryId);
+    if (adminIds.isEmpty) {
+      return;
+    }
+
+    final tokenRows = await _fetchAdminFcmTokenStatuses(adminIds);
+    final tokens = tokenRows
+        .where((row) => row['is_active'] != true)
+        .map((row) => (row['fcmtoken'] ?? '').toString().trim())
+        .where((token) => token.isNotEmpty)
+        .toSet()
+        .toList(growable: false);
+
+    if (tokens.isEmpty) {
+      return;
+    }
+
+    for (final token in tokens) {
+      try {
+        await Supabase.instance.client.functions.invoke(
+          AppConstants.sendNotification,
+          body: {'token': token, 'title': title},
+        );
+      } catch (error) {
+        AppLogger.log('Send notification failed: $error');
+      }
+    }
+  }
+
   Future<void> _sendMessage() async {
     if (PaymentGatewayConfig.isChatSendingDisabled) {
       if (!mounted) {
@@ -3088,6 +3163,7 @@ class _ChatConversationScreenState extends State<ChatConversationScreen>
 
       _messageController.clear();
       _appendMessage(Map<String, dynamic>.from(insertedMessage));
+      unawaited(_notifyAdminIfInactive(categoryId, message));
     } catch (error) {
       AppLogger.log('Chat send failed: $error');
       if (!mounted) {

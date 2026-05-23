@@ -7,6 +7,7 @@ class AppConstants {
   static const bool cashfreeUseSandbox = false;
   static const String razorpayCreateOrder = "create-razorpay-order";
   static const String razorpayVerifyOrder = "verify-razorpay-payment";
+  static const String sendNotification = "send-notification";
   static const String supportEmail = "support@devhoppers.com";
   static const String supportPhone = "+91 9102737757";
   static const String supportWhatsAppUrl = "https://wa.me/919102737757";
