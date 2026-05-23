@@ -31,6 +31,7 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
   Future<Map<String, dynamic>>? _productFuture;
   String? _productId;
   dynamic _productAmount;
+  dynamic _productRange;
   List<String> _requiredDocuments = const [];
   List<String> _otherRequirements = const [];
   bool _isTimeSlotEnabled = true;
@@ -89,6 +90,7 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
 
     _productId = service.productId;
     _productAmount = null;
+    _productRange = null;
     _requiredDocuments = const [];
     _otherRequirements = const [];
     _isTimeSlotEnabled = true;
@@ -100,7 +102,7 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
       final response = await Supabase.instance.client
           .from('products')
           .select(
-            'product_id, product_name, product_name_hindi, product_description, amount, mrp, documents, criteria, is_time_slot, tutorial_url',
+            'product_id, product_name, product_name_hindi, product_description, amount, mrp, range, documents, criteria, is_time_slot, tutorial_url',
           )
           .eq('is_available', true)
           .eq('product_id', productId)
@@ -108,6 +110,7 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
 
       final product = Map<String, dynamic>.from(response);
       _productAmount = product['amount'];
+      _productRange = product['range'];
       _requiredDocuments = _parseDocuments(product['documents']);
       _otherRequirements = _parseDocuments(product['criteria']);
       _isTimeSlotEnabled = _parseBool(
@@ -120,6 +123,22 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
       rethrow;
     }
   }
+
+  String? _formatRange(dynamic value) {
+    final text = value?.toString().trim();
+    if (text == null || text.isEmpty) {
+      return null;
+    }
+
+    final normalized = text.replaceAll(' ', '');
+    if (normalized.startsWith('₹') || normalized.toLowerCase().startsWith('rs')) {
+      return text;
+    }
+
+    return '\u20b9$text';
+  }
+
+  bool _hasRange(dynamic value) => _formatRange(value) != null;
 
   Future<String> _createAppOrder({
     required String userId,
@@ -278,8 +297,17 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
     return amount <= 0;
   }
 
-  bool _shouldUseDirectOrderFlow(dynamic value) {
-    return _isFreeProduct(value) || !PaymentGatewayConfig.hasConfiguredGateway;
+  bool _shouldUseDirectOrderFlow({required dynamic amount, required dynamic range}) {
+    return _hasRange(range) ||
+        _isFreeProduct(amount) ||
+        !PaymentGatewayConfig.hasConfiguredGateway;
+  }
+
+  num _effectiveFee({required dynamic amount, required dynamic range}) {
+    if (_hasRange(range)) {
+      return 0;
+    }
+    return _parsedFee(amount);
   }
 
   num _parsedFee(dynamic value) {
@@ -516,13 +544,20 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
   }) {
     final homeViewModel = context.read<HomeViewModel>();
 
+    final rangeText = _formatRange(_productRange);
+    final displayChargeText = rangeText ?? _formatAmount(_productAmount);
+    final displayFee = _effectiveFee(
+      amount: _productAmount,
+      range: _productRange,
+    );
+
     Navigator.of(context).push(
       MaterialPageRoute<void>(
         builder: (_) => ApplicantDetailsScreen(
           service: service,
           isFreeProduct: isFreeProduct,
-          totalChargeText: _formatAmount(_productAmount),
-          totalChargeValue: _parsedFee(_productAmount),
+          totalChargeText: displayChargeText,
+          totalChargeValue: displayFee,
           requiredDocuments: requiredDocuments,
           otherRequirements: otherRequirements,
           isTimeSlotEnabled: isTimeSlotEnabled,
@@ -547,7 +582,7 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
                   phone: phone,
                   isMine: isMine,
                   supportPhone: supportPhone,
-                  fee: _parsedFee(_productAmount),
+                  fee: displayFee,
                   timeSlot: timeSlot,
                 );
 
@@ -646,7 +681,8 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
                         context,
                         service,
                         isFreeProduct: _shouldUseDirectOrderFlow(
-                          _productAmount,
+                          amount: _productAmount,
+                          range: _productRange,
                         ),
                         requiredDocuments: _requiredDocuments,
                         otherRequirements: _otherRequirements,
@@ -734,14 +770,17 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
                   Uri.tryParse(tutorialUrl)?.hasScheme == true;
               final documents = _parseDocuments(product['documents']);
               final criteria = _parseDocuments(product['criteria']);
-              final amount = _formatAmount(product['amount']);
+              final rangeText = _formatRange(product['range']);
+              final hasRange = rangeText != null;
+              final amountText = _formatAmount(product['amount']);
               final mrp = _formatAmount(product['mrp']);
-              final isFree = amount == 'Free';
+              final isFree = !hasRange && amountText == 'Free';
               final hasDiscount =
-                  amount != 'Free' &&
+                  !hasRange &&
+                  amountText != 'Free' &&
                   mrp != 'Free' &&
                   mrp != '--' &&
-                  mrp != amount;
+                  mrp != amountText;
               final discountPercent = _discountPercent(
                 mrpValue: product['mrp'],
                 amountValue: product['amount'],
@@ -855,15 +894,15 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
                             spacing: 10,
                             runSpacing: 6,
                             children: [
-                              const Text(
-                                'Total Fee:',
-                                style: TextStyle(
+                              Text(
+                                hasRange ? 'Price Range:' : 'Total Fee:',
+                                style: const TextStyle(
                                   color: AppTheme.primaryTextColor,
                                   fontSize: 18,
                                   fontWeight: FontWeight.w700,
                                 ),
                               ),
-                              if (hasDiscount)
+                              if (!hasRange && hasDiscount)
                                 Text(
                                   mrp,
                                   style: const TextStyle(
@@ -873,14 +912,14 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
                                   ),
                                 ),
                               Text(
-                                amount,
+                                hasRange ? rangeText! : amountText,
                                 style: const TextStyle(
                                   color: AppTheme.primaryTextColor,
                                   fontSize: 18,
                                   fontWeight: FontWeight.w600,
                                 ),
                               ),
-                              if (hasDiscount && discountPercent != null)
+                              if (!hasRange && hasDiscount && discountPercent != null)
                                 Container(
                                   padding: const EdgeInsets.symmetric(
                                     horizontal: 10,
