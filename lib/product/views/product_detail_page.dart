@@ -612,6 +612,13 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
                   selectedDocumentIds: selectedDocumentIds,
                 );
               },
+          onPaymentSkipped: () {
+            _showPaymentStatusDialog(
+              title: 'Booking Successful',
+              message: 'Your booking has been created successfully.',
+              isSuccess: true,
+            );
+          },
         ),
       ),
     );

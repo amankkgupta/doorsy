@@ -32,6 +32,7 @@ class ApplicantDetailsScreen extends StatefulWidget {
     required this.createFreeOrder,
     required this.createPaidOrder,
     required this.startPaidCheckout,
+    required this.onPaymentSkipped,
   });
 
   final ServiceItem service;
@@ -48,6 +49,7 @@ class ApplicantDetailsScreen extends StatefulWidget {
   final CreateFreeOrderCallback createFreeOrder;
   final CreatePaidOrderCallback createPaidOrder;
   final StartPaidCheckoutCallback startPaidCheckout;
+  final VoidCallback onPaymentSkipped;
 
   @override
   State<ApplicantDetailsScreen> createState() => _ApplicantDetailsScreenState();
@@ -490,8 +492,8 @@ class _ApplicantDetailsScreenState extends State<ApplicantDetailsScreen> {
 
       context.read<HomeViewModel>().requestOrdersRefresh();
 
-      await Navigator.of(context).push(
-        MaterialPageRoute<void>(
+      final skippedPayment = await Navigator.of(context).push<bool>(
+        MaterialPageRoute<bool>(
           builder: (_) => PaymentSummaryScreen(
             orderId: orderId,
             service: widget.service,
@@ -507,6 +509,15 @@ class _ApplicantDetailsScreenState extends State<ApplicantDetailsScreen> {
           ),
         ),
       );
+
+      if (!mounted) {
+        return;
+      }
+
+      if (skippedPayment == true) {
+        widget.onPaymentSkipped();
+        return;
+      }
     } on PostgrestException catch (error) {
       AppLogger.log('Applicant details submit failed: ${error.message}');
       if (!mounted) {
