@@ -18,10 +18,6 @@ class ChatPreview {
 }
 
 class HomeViewModel extends ChangeNotifier {
-  HomeViewModel() {
-    loadProducts();
-  }
-
   static const int homeTabIndex = 0;
   static const int supportTabIndex = 1;
   static const int chatTabIndex = 2;
@@ -189,6 +185,7 @@ class HomeViewModel extends ChangeNotifier {
           .from('products')
           .select('product_id, product_name, product_name_hindi')
           .eq('is_available', true)
+          .eq('is_popular', true)
           .filter('user_id', 'is', null)
           .order('product_id');
 

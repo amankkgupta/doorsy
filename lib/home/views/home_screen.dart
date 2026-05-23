@@ -301,7 +301,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                 NavigationDestination(
                   icon: Icon(Icons.assignment_outlined),
                   selectedIcon: Icon(Icons.assignment_rounded),
-                  label: 'Orders',
+                  label: 'Bookings',
                 ),
                 NavigationDestination(
                   icon: Icon(Icons.person_outline_rounded),
@@ -586,7 +586,7 @@ class _HomeTabState extends State<HomeTab> {
               const SizedBox(height: sectionSpacing),
             ],
             const Text(
-              'Explore Services',
+              'Popular service',
               style: TextStyle(
                 color: AppTheme.primaryTextColor,
                 fontSize: 20,
@@ -2502,6 +2502,15 @@ class ChatTab extends StatefulWidget {
 }
 
 class _ChatTabState extends State<ChatTab> {
+  static const List<List<Color>> _chatCategoryGradients = [
+    [AppTheme.seedColor, Color(0xFF63A8DA)],
+    [Color(0xFF0F7A6C), Color(0xFF49B9A9)],
+    [Color(0xFFB36A14), Color(0xFFF1A43C)],
+    [Color(0xFF7B3F98), Color(0xFFC27BE0)],
+    [Color(0xFFB83F5A), Color(0xFFF0718B)],
+    [Color(0xFF52632E), Color(0xFF9BAF59)],
+  ];
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
@@ -2578,6 +2587,7 @@ class _ChatTabState extends State<ChatTab> {
             unreadCount: homeViewModel.chatUnreadCountForCategory(null),
             userId: userId,
             iconUrl: '',
+            colors: _chatCategoryGradients.first,
             onTap: () async {
               await Navigator.of(context).push(
                 MaterialPageRoute<void>(
@@ -2586,6 +2596,7 @@ class _ChatTabState extends State<ChatTab> {
                     userId: userId,
                     categoryId: null,
                     iconUrl: '',
+                    colors: _chatCategoryGradients.first,
                   ),
                 ),
               );
@@ -2596,8 +2607,12 @@ class _ChatTabState extends State<ChatTab> {
               await homeViewModel.loadChatPreviews(userId);
             },
           ),
-          ...categories.map(
-            (category) => _ChatListTile(
+          ...categories.asMap().entries.map((entry) {
+            final category = entry.value;
+            final colors =
+                _chatCategoryGradients[(entry.key + 1) %
+                    _chatCategoryGradients.length];
+            return _ChatListTile(
               title: _chatCategoryLabel(category.title),
               preview: homeViewModel.chatPreviewForCategory(
                 category.categoryId,
@@ -2607,6 +2622,7 @@ class _ChatTabState extends State<ChatTab> {
               ),
               userId: userId,
               iconUrl: category.iconName,
+              colors: colors,
               onTap: () async {
                 await Navigator.of(context).push(
                   MaterialPageRoute<void>(
@@ -2615,6 +2631,7 @@ class _ChatTabState extends State<ChatTab> {
                       userId: userId,
                       categoryId: category.categoryId,
                       iconUrl: category.iconName,
+                      colors: colors,
                     ),
                   ),
                 );
@@ -2624,8 +2641,8 @@ class _ChatTabState extends State<ChatTab> {
                 await homeViewModel.loadChatUnreadCount(userId);
                 await homeViewModel.loadChatPreviews(userId);
               },
-            ),
-          ),
+            );
+          }),
         ],
       ),
     );
@@ -2639,12 +2656,14 @@ class ChatConversationScreen extends StatefulWidget {
     required this.userId,
     required this.categoryId,
     required this.iconUrl,
+    required this.colors,
   });
 
   final String title;
   final String userId;
   final String? categoryId;
   final String iconUrl;
+  final List<Color> colors;
 
   @override
   State<ChatConversationScreen> createState() => _ChatConversationScreenState();
@@ -3144,7 +3163,28 @@ class _ChatConversationScreenState extends State<ChatConversationScreen>
       resizeToAvoidBottomInset: false,
       backgroundColor: AppTheme.backgroundColor,
       appBar: AppBar(
-        title: Text(_chatTitle(widget.title)),
+        title: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: 34,
+              height: 34,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                gradient: LinearGradient(
+                  colors: widget.colors,
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                ),
+              ),
+              child: Center(
+                child: _ExpertCategoryIcon(iconUrl: widget.iconUrl),
+              ),
+            ),
+            const SizedBox(width: 10),
+            Flexible(child: Text(_chatTitle(widget.title))),
+          ],
+        ),
         actions: [
           IconButton(
             onPressed: _isLoading || isRefreshDebouncing
@@ -3386,6 +3426,7 @@ class _ChatListTile extends StatelessWidget {
     required this.unreadCount,
     required this.userId,
     required this.iconUrl,
+    required this.colors,
     required this.onTap,
   });
 
@@ -3394,6 +3435,7 @@ class _ChatListTile extends StatelessWidget {
   final int unreadCount;
   final String userId;
   final String iconUrl;
+  final List<Color> colors;
   final VoidCallback onTap;
 
   Widget _buildSubtitle() {
@@ -3451,10 +3493,10 @@ class _ChatListTile extends StatelessWidget {
               Container(
                 width: 54,
                 height: 54,
-                decoration: const BoxDecoration(
+                decoration: BoxDecoration(
                   shape: BoxShape.circle,
                   gradient: LinearGradient(
-                    colors: [AppTheme.seedColor, Color(0xFF63A8DA)],
+                    colors: colors,
                     begin: Alignment.topLeft,
                     end: Alignment.bottomRight,
                   ),
@@ -3703,8 +3745,8 @@ class _OrdersTabState extends State<OrdersTab>
       _error = null;
       homeViewModel.clearOrdersRefreshAction();
       return const InfoTab(
-        title: 'Orders',
-        subtitle: 'Sign in to view your bookings and service orders.',
+        title: 'Bookings',
+        subtitle: 'Sign in to view your bookings.',
         icon: Icons.assignment_rounded,
       );
     }
@@ -3734,7 +3776,7 @@ class _OrdersTabState extends State<OrdersTab>
                 children: [
                   const Expanded(
                     child: Text(
-                      'Orders',
+                      'Bookings',
                       style: TextStyle(
                         color: AppTheme.primaryTextColor,
                         fontSize: 24,
@@ -3755,7 +3797,7 @@ class _OrdersTabState extends State<OrdersTab>
                       Icons.refresh_rounded,
                       color: AppTheme.seedColor,
                     ),
-                    tooltip: 'Refresh orders',
+                    tooltip: 'Refresh bookings',
                   ),
                 ],
               ),
@@ -3772,7 +3814,7 @@ class _OrdersTabState extends State<OrdersTab>
                     child: Padding(
                       padding: EdgeInsets.all(24),
                       child: Text(
-                        'Unable to load orders right now.',
+                        'Unable to load bookings right now.',
                         style: TextStyle(
                           color: AppTheme.secondaryTextColor,
                           fontSize: 15,
@@ -3788,7 +3830,7 @@ class _OrdersTabState extends State<OrdersTab>
                     child: Padding(
                       padding: EdgeInsets.all(24),
                       child: Text(
-                        'No orders yet. Your bookings will appear here once created.',
+                        'No bookings yet. Your bookings will appear here once created.',
                         style: TextStyle(
                           color: AppTheme.secondaryTextColor,
                           fontSize: 15,

@@ -23,6 +23,8 @@ class ApplicantDetailsScreen extends StatefulWidget {
     required this.totalChargeText,
     required this.totalChargeValue,
     required this.requiredDocuments,
+    required this.otherRequirements,
+    required this.isTimeSlotEnabled,
     required this.formatApplicantName,
     required this.isValidTenDigitPhone,
     required this.openTermsUrl,
@@ -37,6 +39,8 @@ class ApplicantDetailsScreen extends StatefulWidget {
   final String totalChargeText;
   final num totalChargeValue;
   final List<String> requiredDocuments;
+  final List<String> otherRequirements;
+  final bool isTimeSlotEnabled;
   final String Function(String value) formatApplicantName;
   final bool Function(String value) isValidTenDigitPhone;
   final Future<void> Function() openTermsUrl;
@@ -53,6 +57,7 @@ class _ApplicantDetailsScreenState extends State<ApplicantDetailsScreen> {
   static const String _documentsBucket = 'documents';
   final TextEditingController _nameController = TextEditingController();
   final FocusNode _nameFocusNode = FocusNode();
+  final Map<String, TextEditingController> _otherRequirementControllers = {};
   bool _isLoading = false;
   bool _isApplied = false;
   String? _errorMessage;
@@ -64,9 +69,20 @@ class _ApplicantDetailsScreenState extends State<ApplicantDetailsScreen> {
   DateTime? _selectedTimeSlot;
 
   @override
+  void initState() {
+    super.initState();
+    for (final req in widget.otherRequirements) {
+      _otherRequirementControllers[req] = TextEditingController();
+    }
+  }
+
+  @override
   void dispose() {
     _nameController.dispose();
     _nameFocusNode.dispose();
+    for (final controller in _otherRequirementControllers.values) {
+      controller.dispose();
+    }
     super.dispose();
   }
 
@@ -390,12 +406,15 @@ class _ApplicantDetailsScreenState extends State<ApplicantDetailsScreen> {
       return;
     }
 
-    // if (_selectedTimeSlot == null) {
-    //   setState(() {
-    //     _errorMessage = 'Please select a date and time slot.';
-    //   });
-    //   return;
-    // }
+    for (final req in widget.otherRequirements) {
+      final text = _otherRequirementControllers[req]?.text.trim() ?? '';
+      if (text.isEmpty) {
+        setState(() {
+          _errorMessage = 'Please provide details for $req.';
+        });
+        return;
+      }
+    }
 
     setState(() {
       _isLoading = true;
@@ -410,6 +429,25 @@ class _ApplicantDetailsScreenState extends State<ApplicantDetailsScreen> {
 
       await _uploadPendingDocuments(userId);
 
+      for (final req in widget.otherRequirements) {
+        final text = _otherRequirementControllers[req]?.text.trim() ?? '';
+        if (text.isNotEmpty &&
+            !_selectedDocumentsByRequirement.containsKey(req)) {
+          final vaultResponse = await Supabase.instance.client
+              .from('vault')
+              .insert({
+                'user_id': userId,
+                'name': req,
+                'value': text,
+                'type': 'text',
+              })
+              .select('id')
+              .single();
+
+          _selectedDocumentsByRequirement[req] = {'id': vaultResponse['id']};
+        }
+      }
+
       if (widget.isFreeProduct) {
         await widget.createFreeOrder(
           userId: userId,
@@ -418,7 +456,7 @@ class _ApplicantDetailsScreenState extends State<ApplicantDetailsScreen> {
           isMine: _isMine,
           supportPhone: _isMine ? null : trimmedSupportPhone,
           selectedDocumentIds: _selectedDocumentIds,
-          timeSlot: _selectedTimeSlot,
+          timeSlot: widget.isTimeSlotEnabled ? _selectedTimeSlot : null,
         );
 
         if (!mounted) {
@@ -443,7 +481,7 @@ class _ApplicantDetailsScreenState extends State<ApplicantDetailsScreen> {
         isMine: _isMine,
         supportPhone: _isMine ? null : trimmedSupportPhone,
         selectedDocumentIds: _selectedDocumentIds,
-        timeSlot: _selectedTimeSlot,
+        timeSlot: widget.isTimeSlotEnabled ? _selectedTimeSlot : null,
       );
 
       if (!mounted) {
@@ -718,7 +756,7 @@ class _ApplicantDetailsScreenState extends State<ApplicantDetailsScreen> {
                                 ),
                                 const SizedBox(height: 8),
                                 const Text(
-                                  'Your order has been created successfully.',
+                                  'Your booking has been created successfully.',
                                   textAlign: TextAlign.center,
                                   style: TextStyle(
                                     color: AppTheme.secondaryTextColor,
@@ -740,7 +778,7 @@ class _ApplicantDetailsScreenState extends State<ApplicantDetailsScreen> {
                                       ),
                                     ),
                                     child: const Text(
-                                      'Go to Orders',
+                                      'Go to Bookings',
                                       style: TextStyle(
                                         fontSize: 15,
                                         fontWeight: FontWeight.w700,
@@ -762,48 +800,7 @@ class _ApplicantDetailsScreenState extends State<ApplicantDetailsScreen> {
                                   ),
                                 ),
                                 const SizedBox(height: 16),
-                                /*const SizedBox(height: 16),
-                                const Text(
-                                  'Booking for',
-                                  style: TextStyle(
-                                    color: AppTheme.primaryTextColor,
-                                    fontSize: 15,
-                                    fontWeight: FontWeight.w700,
-                                  ),
-                                ),
-                                const SizedBox(height: 6),
-                                RadioGroup<bool>(
-                                  groupValue: _isMine,
-                                  onChanged: (value) {
-                                    if (_isLoading || value == null) {
-                                      return;
-                                    }
-                                    setState(() {
-                                      _isMine = value;
-                                    });
-                                  },
-                                  child: const Row(
-                                    children: [
-                                      Expanded(
-                                        child: RadioListTile<bool>(
-                                          value: true,
-                                          contentPadding: EdgeInsets.zero,
-                                          dense: true,
-                                          title: Text('Me'),
-                                        ),
-                                      ),
-                                      Expanded(
-                                        child: RadioListTile<bool>(
-                                          value: false,
-                                          contentPadding: EdgeInsets.zero,
-                                          dense: true,
-                                          title: Text('Other'),
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                                const SizedBox(height: 6),*/
+
                                 TextField(
                                   controller: _nameController,
                                   focusNode: _nameFocusNode,
@@ -890,76 +887,80 @@ class _ApplicantDetailsScreenState extends State<ApplicantDetailsScreen> {
                                     ),
                                   ),
                                 ],
-                                const SizedBox(height: 16),
-                                const Text(
-                                  'Time Slot',
-                                  style: TextStyle(
-                                    color: AppTheme.primaryTextColor,
-                                    fontSize: 15,
-                                    fontWeight: FontWeight.w700,
+                                if (widget.isTimeSlotEnabled) ...[
+                                  const SizedBox(height: 16),
+                                  const Text(
+                                    'Time Slot (Optional)',
+                                    style: TextStyle(
+                                      color: AppTheme.primaryTextColor,
+                                      fontSize: 15,
+                                      fontWeight: FontWeight.w700,
+                                    ),
                                   ),
-                                ),
-                                const SizedBox(height: 8),
-                                InkWell(
-                                  onTap: _selectTimeSlot,
-                                  borderRadius: BorderRadius.circular(16),
-                                  child: Container(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 16,
-                                      vertical: 14,
-                                    ),
-                                    decoration: BoxDecoration(
-                                      color: Colors.white,
-                                      borderRadius: BorderRadius.circular(16),
-                                      border: Border.all(
-                                        color: const Color(0xFFDCEBF1),
+                                  const SizedBox(height: 8),
+                                  InkWell(
+                                    onTap: _selectTimeSlot,
+                                    borderRadius: BorderRadius.circular(16),
+                                    child: Container(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 16,
+                                        vertical: 14,
                                       ),
-                                    ),
-                                    child: Row(
-                                      children: [
-                                        const Icon(
-                                          Icons.calendar_month_rounded,
-                                          color: AppTheme.seedColor,
-                                          size: 20,
+                                      decoration: BoxDecoration(
+                                        color: Colors.white,
+                                        borderRadius: BorderRadius.circular(16),
+                                        border: Border.all(
+                                          color: const Color(0xFFDCEBF1),
                                         ),
-                                        const SizedBox(width: 12),
-                                        Expanded(
-                                          child: Text(
-                                            _selectedTimeSlot == null
-                                                ? 'Select Date & Time'
-                                                : '${_selectedTimeSlot!.day}/${_selectedTimeSlot!.month}/${_selectedTimeSlot!.year} at ${TimeOfDay.fromDateTime(_selectedTimeSlot!).format(context)}',
-                                            style: TextStyle(
-                                              color: _selectedTimeSlot == null
-                                                  ? AppTheme.secondaryTextColor
-                                                  : AppTheme.primaryTextColor,
-                                              fontSize: 15,
-                                              fontWeight:
-                                                  _selectedTimeSlot == null
-                                                  ? FontWeight.w500
-                                                  : FontWeight.w600,
+                                      ),
+                                      child: Row(
+                                        children: [
+                                          const Icon(
+                                            Icons.calendar_month_rounded,
+                                            color: AppTheme.seedColor,
+                                            size: 20,
+                                          ),
+                                          const SizedBox(width: 12),
+                                          Expanded(
+                                            child: Text(
+                                              _selectedTimeSlot == null
+                                                  ? 'Select Date & Time'
+                                                  : '${_selectedTimeSlot!.day}/${_selectedTimeSlot!.month}/${_selectedTimeSlot!.year} at ${TimeOfDay.fromDateTime(_selectedTimeSlot!).format(context)}',
+                                              style: TextStyle(
+                                                color: _selectedTimeSlot == null
+                                                    ? AppTheme
+                                                          .secondaryTextColor
+                                                    : AppTheme.primaryTextColor,
+                                                fontSize: 15,
+                                                fontWeight:
+                                                    _selectedTimeSlot == null
+                                                    ? FontWeight.w500
+                                                    : FontWeight.w600,
+                                              ),
                                             ),
                                           ),
-                                        ),
-                                        const Icon(
-                                          Icons.chevron_right_rounded,
-                                          color: AppTheme.secondaryTextColor,
-                                          size: 20,
-                                        ),
-                                      ],
+                                          const Icon(
+                                            Icons.chevron_right_rounded,
+                                            color: AppTheme.secondaryTextColor,
+                                            size: 20,
+                                          ),
+                                        ],
+                                      ),
                                     ),
                                   ),
-                                ),
-                                const SizedBox(height: 8),
-                                const Text(
-                                  'At your selected time slot, please open the chat and send "Hi" so our team can connect with you quickly.',
-                                  style: TextStyle(
-                                    color: AppTheme.secondaryTextColor,
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.w500,
-                                    height: 1.35,
+                                  const SizedBox(height: 8),
+                                  const Text(
+                                    'At your selected time slot, please open the chat and send "Hi" so our team can connect with you quickly.',
+                                    style: TextStyle(
+                                      color: AppTheme.secondaryTextColor,
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w500,
+                                      height: 1.35,
+                                    ),
                                   ),
-                                ),
-                                const SizedBox(height: 24),
+                                  const SizedBox(height: 24),
+                                ] else
+                                  const SizedBox(height: 16),
                                 const Text(
                                   'Documents',
                                   style: TextStyle(
@@ -1145,14 +1146,40 @@ class _ApplicantDetailsScreenState extends State<ApplicantDetailsScreen> {
                                       ),
                                     );
                                   }),
-                                  // const Text(
-                                  //   'Upload file for each requirement. It will be added to Secure Vault automatically.',
-                                  //   style: TextStyle(
-                                  //     color: AppTheme.secondaryTextColor,
-                                  //     fontSize: 12,
-                                  //     height: 1.4,
-                                  //   ),
-                                  // ),
+                                ],
+                                if (widget.otherRequirements.isNotEmpty) ...[
+                                  const SizedBox(height: 16),
+                                  const Text(
+                                    'Other Requirements',
+                                    style: TextStyle(
+                                      color: AppTheme.primaryTextColor,
+                                      fontSize: 15,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 6),
+                                  ...widget.otherRequirements.map((req) {
+                                    return Padding(
+                                      padding: const EdgeInsets.only(
+                                        bottom: 12,
+                                      ),
+                                      child: TextField(
+                                        controller:
+                                            _otherRequirementControllers[req],
+                                        enabled: !_isLoading,
+                                        onTapOutside: (_) => FocusManager
+                                            .instance
+                                            .primaryFocus
+                                            ?.unfocus(),
+                                        textCapitalization:
+                                            TextCapitalization.sentences,
+                                        decoration: _inputDecoration(
+                                          labelText: req,
+                                          hintText: 'Enter details for $req',
+                                        ),
+                                      ),
+                                    );
+                                  }),
                                 ],
                               ],
                             ),

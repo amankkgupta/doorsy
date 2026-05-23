@@ -32,6 +32,8 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
   String? _productId;
   dynamic _productAmount;
   List<String> _requiredDocuments = const [];
+  List<String> _otherRequirements = const [];
+  bool _isTimeSlotEnabled = true;
   _PendingOrderPayload? _pendingPaidOrder;
   bool _isLaunchingCheckout = false;
   final ValueNotifier<bool> _paymentFlowLoading = ValueNotifier<bool>(false);
@@ -70,7 +72,7 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
       razorpayVerificationFailureLogLabel: 'Razorpay verification failed',
       externalWalletLogLabel: 'Razorpay external wallet selected',
       successTitle: 'Booking Successful',
-      successMessage: 'Your order has been created successfully.',
+      successMessage: 'Your booking has been created successfully.',
       paymentFailedFallbackMessage: 'Something went wrong.Try after sometime.',
     );
     _paymentFlowCoordinator.configureCallbacks();
@@ -88,6 +90,8 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
     _productId = service.productId;
     _productAmount = null;
     _requiredDocuments = const [];
+    _otherRequirements = const [];
+    _isTimeSlotEnabled = true;
     _productFuture = _fetchProductDetails(service.productId);
   }
 
@@ -96,7 +100,7 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
       final response = await Supabase.instance.client
           .from('products')
           .select(
-            'product_id, product_name, product_name_hindi, product_description, amount, mrp, documents, criteria',
+            'product_id, product_name, product_name_hindi, product_description, amount, mrp, documents, criteria, is_time_slot, tutorial_url',
           )
           .eq('is_available', true)
           .eq('product_id', productId)
@@ -105,6 +109,11 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
       final product = Map<String, dynamic>.from(response);
       _productAmount = product['amount'];
       _requiredDocuments = _parseDocuments(product['documents']);
+      _otherRequirements = _parseDocuments(product['criteria']);
+      _isTimeSlotEnabled = _parseBool(
+        product['is_time_slot'],
+        defaultValue: true,
+      );
       return product;
     } catch (error) {
       AppLogger.log('Product details fetch failed: $error');
@@ -218,6 +227,27 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
     return const [];
   }
 
+  bool _parseBool(dynamic value, {required bool defaultValue}) {
+    if (value is bool) {
+      return value;
+    }
+
+    final normalized = value?.toString().trim().toLowerCase();
+    if (normalized == null || normalized.isEmpty) {
+      return defaultValue;
+    }
+
+    if (normalized == 'true' || normalized == '1' || normalized == 'yes') {
+      return true;
+    }
+
+    if (normalized == 'false' || normalized == '0' || normalized == 'no') {
+      return false;
+    }
+
+    return defaultValue;
+  }
+
   String _formatAmount(dynamic value) {
     final text = value?.toString().trim();
     if (text == null || text.isEmpty) {
@@ -315,6 +345,23 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
     }
   }
 
+  Future<void> _openTutorialUrl(String tutorialUrl) async {
+    final uri = Uri.tryParse(tutorialUrl.trim());
+    if (uri == null || !uri.hasScheme) {
+      return;
+    }
+
+    final didLaunch = await launchUrl(
+      uri,
+      mode: LaunchMode.externalApplication,
+    );
+    if (!didLaunch && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Unable to open tutorial right now.')),
+      );
+    }
+  }
+
   Future<void> _showPaymentStatusDialog({
     required String title,
     required String message,
@@ -402,7 +449,7 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
                       ),
                     ),
                     child: Text(
-                      isSuccess ? 'Go to Orders' : 'Close',
+                      isSuccess ? 'Go to Bookings' : 'Close',
                       style: const TextStyle(
                         fontSize: 15,
                         fontWeight: FontWeight.w700,
@@ -464,6 +511,8 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
     ServiceItem service, {
     required bool isFreeProduct,
     required List<String> requiredDocuments,
+    required List<String> otherRequirements,
+    required bool isTimeSlotEnabled,
   }) {
     final homeViewModel = context.read<HomeViewModel>();
 
@@ -475,6 +524,8 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
           totalChargeText: _formatAmount(_productAmount),
           totalChargeValue: _parsedFee(_productAmount),
           requiredDocuments: requiredDocuments,
+          otherRequirements: otherRequirements,
+          isTimeSlotEnabled: isTimeSlotEnabled,
           formatApplicantName: _formatApplicantName,
           isValidTenDigitPhone: _isValidTenDigitPhone,
           openTermsUrl: _openTermsUrl,
@@ -591,6 +642,8 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
                           _productAmount,
                         ),
                         requiredDocuments: _requiredDocuments,
+                        otherRequirements: _otherRequirements,
+                        isTimeSlotEnabled: _isTimeSlotEnabled,
                       ),
                 style: ElevatedButton.styleFrom(
                   backgroundColor: AppTheme.seedColor,
@@ -666,6 +719,12 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
               final description = (product['product_description'] ?? '')
                   .toString()
                   .trim();
+              final tutorialUrl = (product['tutorial_url'] ?? '')
+                  .toString()
+                  .trim();
+              final hasTutorialUrl =
+                  tutorialUrl.isNotEmpty &&
+                  Uri.tryParse(tutorialUrl)?.hasScheme == true;
               final documents = _parseDocuments(product['documents']);
               final criteria = _parseDocuments(product['criteria']);
               final amount = _formatAmount(product['amount']);
@@ -742,6 +801,34 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
                         height: 1.6,
                       ),
                     ),
+                    if (hasTutorialUrl) ...[
+                      const SizedBox(height: 12),
+                      ElevatedButton.icon(
+                        onPressed: () => _openTutorialUrl(tutorialUrl),
+                        icon: const Icon(
+                          Icons.play_circle_outline_rounded,
+                          color: Colors.white,
+                        ),
+                        label: const Text(
+                          'Watch Tutorial',
+                          style: TextStyle(
+                            color: Colors.white,
+                            fontSize: 14,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: AppTheme.seedColor,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(16),
+                          ),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 16,
+                            vertical: 12,
+                          ),
+                        ),
+                      ),
+                    ],
                     const SizedBox(height: sectionSpacing),
                     if (isFree)
                       const Text(
