@@ -217,6 +217,10 @@ class _DocumentsScreenState extends State<DocumentsScreen>
         value.endsWith('.webp');
   }
 
+  bool _isTextDocument(Map<String, dynamic> document) {
+    return (document['type'] ?? '').toString().toLowerCase() == 'text';
+  }
+
   IconData _documentTypeIcon(Map<String, dynamic> document) {
     if (_isImageDocument(document)) {
       return Icons.image_outlined;
@@ -290,6 +294,15 @@ class _DocumentsScreenState extends State<DocumentsScreen>
         ),
       );
     }
+  }
+
+  Future<void> _openDocument(Map<String, dynamic> document) async {
+    if (_isTextDocument(document)) {
+      await _editTextDocument(document);
+      return;
+    }
+
+    await _previewDocument(document);
   }
 
   Future<void> _showAddVaultDialog() async {
@@ -627,6 +640,48 @@ class _DocumentsScreenState extends State<DocumentsScreen>
     );
   }
 
+  Future<void> _editTextDocument(Map<String, dynamic> document) async {
+    final documentId = document['id'];
+    if (documentId == null) {
+      return;
+    }
+
+    final updatedValue = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) => _EditTextDocumentDialog(
+        documentId: documentId,
+        documentName: (document['name'] ?? 'Text document').toString(),
+        initialValue: (document['value'] ?? '').toString(),
+      ),
+    );
+
+    if (updatedValue == null || !mounted) {
+      return;
+    }
+
+    setState(() {
+      _documents = _documents
+          .map((item) {
+            if (item['id'] != documentId) {
+              return item;
+            }
+            return {...item, 'value': updatedValue, 'type': 'text'};
+          })
+          .toList(growable: false);
+    });
+    _cachedDocuments = _documents
+        .map((item) => Map<String, dynamic>.from(item))
+        .toList(growable: false);
+    _hasCachedDocuments = true;
+
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text('Text updated'),
+        duration: Duration(seconds: 1),
+      ),
+    );
+  }
+
   Future<void> _deleteDocument(Map<String, dynamic> document) async {
     final documentId = document['id'];
     if (documentId == null) {
@@ -940,7 +995,7 @@ class _DocumentsScreenState extends State<DocumentsScreen>
                           borderRadius: BorderRadius.circular(20),
                           onTap: widget.selectionMode
                               ? () => _toggleSelection(document, !isSelected)
-                              : () => _previewDocument(document),
+                              : () => _openDocument(document),
                           child: Padding(
                             padding: const EdgeInsets.symmetric(vertical: 6),
                             child: Row(
@@ -1054,6 +1109,144 @@ class _VaultImagePreviewScreen extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+class _EditTextDocumentDialog extends StatefulWidget {
+  const _EditTextDocumentDialog({
+    required this.documentId,
+    required this.documentName,
+    required this.initialValue,
+  });
+
+  final Object documentId;
+  final String documentName;
+  final String initialValue;
+
+  @override
+  State<_EditTextDocumentDialog> createState() =>
+      _EditTextDocumentDialogState();
+}
+
+class _EditTextDocumentDialogState extends State<_EditTextDocumentDialog> {
+  late final TextEditingController _valueController;
+  bool _isSubmitting = false;
+  String? _errorMessage;
+
+  @override
+  void initState() {
+    super.initState();
+    _valueController = TextEditingController(text: widget.initialValue);
+  }
+
+  @override
+  void dispose() {
+    _valueController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _handleSave() async {
+    final nextValue = _valueController.text.trim();
+    if (nextValue.isEmpty) {
+      setState(() {
+        _errorMessage = 'Please enter the text value.';
+      });
+      return;
+    }
+
+    if (nextValue == widget.initialValue.trim()) {
+      Navigator.of(context).pop(nextValue);
+      return;
+    }
+
+    setState(() {
+      _isSubmitting = true;
+      _errorMessage = null;
+    });
+
+    try {
+      await Supabase.instance.client
+          .from('vault')
+          .update({'value': nextValue, 'type': 'text'})
+          .eq('id', widget.documentId);
+      if (!mounted) {
+        return;
+      }
+      Navigator.of(context).pop(nextValue);
+    } catch (error) {
+      AppLogger.log('Vault text update failed: $error');
+      if (!mounted) {
+        return;
+      }
+      setState(() {
+        _isSubmitting = false;
+        _errorMessage = 'Unable to update right now.';
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+      title: Text(widget.documentName),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          TextField(
+            controller: _valueController,
+            enabled: !_isSubmitting,
+            autofocus: true,
+            maxLines: 5,
+            textInputAction: TextInputAction.newline,
+            decoration: InputDecoration(
+              labelText: 'Text Value',
+              alignLabelWithHint: true,
+              filled: true,
+              fillColor: const Color(0xFFF4FAFC),
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(18),
+                borderSide: BorderSide.none,
+              ),
+            ),
+          ),
+          if (_errorMessage != null) ...[
+            const SizedBox(height: 12),
+            Text(
+              _errorMessage!,
+              style: const TextStyle(
+                color: Color(0xFFB3261E),
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ],
+        ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: _isSubmitting ? null : () => Navigator.of(context).pop(),
+          child: const Text('Cancel'),
+        ),
+        ElevatedButton(
+          onPressed: _isSubmitting ? null : _handleSave,
+          style: ElevatedButton.styleFrom(
+            backgroundColor: AppTheme.seedColor,
+            foregroundColor: Colors.white,
+          ),
+          child: _isSubmitting
+              ? const SizedBox(
+                  width: 18,
+                  height: 18,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2,
+                    color: Colors.white,
+                  ),
+                )
+              : const Text('Save'),
+        ),
+      ],
     );
   }
 }

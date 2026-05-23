@@ -115,6 +115,10 @@ class _OrderDetailsScreenState extends State<OrderDetailsScreen> {
     return '${local.day} $month ${local.year}, $hour:$minute $period';
   }
 
+  bool _hasTimeSlot(dynamic value) {
+    return value is String && value.trim().isNotEmpty;
+  }
+
   DateTime? _parseDateTime(dynamic value) {
     if (value is! String || value.isEmpty) {
       return null;
@@ -459,7 +463,8 @@ class _OrderDetailsScreenState extends State<OrderDetailsScreen> {
           final status = (order['status'] ?? 'Applied').toString();
           final displayStatus = _formatStatus(status);
           final createdAt = _formatDate(order['created_at']);
-          final timeSlot = _formatDate(order['time_slot']);
+          final hasTimeSlot = _hasTimeSlot(order['time_slot']);
+          final timeSlot = hasTimeSlot ? _formatDate(order['time_slot']) : '';
           final phone = (order['phone'] ?? '--').toString();
           final supportPhone = (order['support_phone'] ?? '').toString();
           final isOthers = order['is_others'] == true;
@@ -548,32 +553,37 @@ class _OrderDetailsScreenState extends State<OrderDetailsScreen> {
                     if (isOthers && supportPhone.isNotEmpty)
                       _DetailRow(label: 'Support Phone', value: supportPhone),
                     _DetailRow(label: 'Message', value: message),
-                    _DetailRow(
-                      label: 'Time Slot',
-                      value: timeSlot,
-                      emphasized: true,
-                      note:
-                          'At your selected time slot, please open the chat and send "Hi" so our team can connect with you quickly.',
-                      trailing: _isUpdatingTimeSlot
-                          ? const SizedBox(
-                              width: 18,
-                              height: 18,
-                              child: CircularProgressIndicator(strokeWidth: 2),
-                            )
-                          : InkWell(
-                              borderRadius: BorderRadius.circular(10),
-                              onTap: () =>
-                                  _changeTimeSlot(orderId, order['time_slot']),
-                              child: const Padding(
-                                padding: EdgeInsets.all(2),
-                                child: Icon(
-                                  Icons.edit_calendar_rounded,
-                                  size: 20,
-                                  color: AppTheme.seedColor,
+                    if (hasTimeSlot)
+                      _DetailRow(
+                        label: 'Time Slot',
+                        value: timeSlot,
+                        emphasized: true,
+                        note:
+                            'At your selected time slot, please open the chat and send "Hi" so our team can connect with you quickly.',
+                        trailing: _isUpdatingTimeSlot
+                            ? const SizedBox(
+                                width: 18,
+                                height: 18,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                ),
+                              )
+                            : InkWell(
+                                borderRadius: BorderRadius.circular(10),
+                                onTap: () => _changeTimeSlot(
+                                  orderId,
+                                  order['time_slot'],
+                                ),
+                                child: const Padding(
+                                  padding: EdgeInsets.all(2),
+                                  child: Icon(
+                                    Icons.edit_calendar_rounded,
+                                    size: 20,
+                                    color: AppTheme.seedColor,
+                                  ),
                                 ),
                               ),
-                            ),
-                    ),
+                      ),
                   ],
                 ),
                 const SizedBox(height: 16),

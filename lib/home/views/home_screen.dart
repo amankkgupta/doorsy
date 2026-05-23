@@ -2526,20 +2526,15 @@ class _ChatTabState extends State<ChatTab> {
   }
 
   String _chatCategoryLabel(String title) {
-    final trimmedTitle = title.trim();
+    final trimmedTitle = title
+        .replaceAll(RegExp(r'\bspecialist\b', caseSensitive: false), '')
+        .replaceAll(RegExp(r'\s+'), ' ')
+        .trim();
     if (trimmedTitle.isEmpty) {
-      return 'Specialist';
+      return 'Chat';
     }
 
-    if (trimmedTitle.toLowerCase() == 'general query') {
-      return trimmedTitle;
-    }
-
-    if (trimmedTitle.toLowerCase().contains('specialist')) {
-      return trimmedTitle;
-    }
-
-    return '$trimmedTitle Specialist';
+    return trimmedTitle;
   }
 
   @override
@@ -3218,16 +3213,15 @@ class _ChatConversationScreenState extends State<ChatConversationScreen>
   }
 
   String _chatTitle(String title) {
-    final trimmedTitle = title.trim();
+    final trimmedTitle = title
+        .replaceAll(RegExp(r'\bspecialist\b', caseSensitive: false), '')
+        .replaceAll(RegExp(r'\s+'), ' ')
+        .trim();
     if (trimmedTitle.isEmpty) {
-      return 'Specialist';
+      return 'Chat';
     }
 
-    if (trimmedTitle.toLowerCase().contains('specialist')) {
-      return trimmedTitle;
-    }
-
-    return '$trimmedTitle Specialist';
+    return trimmedTitle;
   }
 
   @override
@@ -4061,6 +4055,10 @@ class _OrderTile extends StatelessWidget {
     return '${local.day} $month ${local.year}, $hour:$minute $period';
   }
 
+  bool _hasTimeSlot(dynamic value) {
+    return value is String && value.trim().isNotEmpty;
+  }
+
   @override
   Widget build(BuildContext context) {
     final productName = (order['product_name'] ?? 'Unknown Product').toString();
@@ -4070,7 +4068,8 @@ class _OrderTile extends StatelessWidget {
     final status = (order['status'] ?? 'Applied').toString();
     final displayStatus = _formatStatus(status);
     final createdAt = _formatDate(order['created_at']);
-    final timeSlot = _formatDate(order['time_slot']);
+    final hasTimeSlot = _hasTimeSlot(order['time_slot']);
+    final timeSlot = hasTimeSlot ? _formatDate(order['time_slot']) : '';
     final message = (order['message'] ?? 'No message available').toString();
     final statusColor = _statusColor(status);
     final hasErrorMessage = message.contains('!');
@@ -4152,14 +4151,16 @@ class _OrderTile extends StatelessWidget {
                 highlight: hasErrorMessage,
               ),
               const SizedBox(height: 8),
-              _OrderDetailRow(
-                label: 'Time Slot',
-                value: timeSlot,
-                emphasized: true,
-                note:
-                    'At your selected time slot, please open the chat and send "Hi" so our team can connect with you quickly.',
-              ),
-              const SizedBox(height: 6),
+              if (hasTimeSlot) ...[
+                _OrderDetailRow(
+                  label: 'Time Slot',
+                  value: timeSlot,
+                  emphasized: true,
+                  note:
+                      'At your selected time slot, please open the chat and send "Hi" so our team can connect with you quickly.',
+                ),
+                const SizedBox(height: 6),
+              ],
               Center(
                 child: TextButton(
                   onPressed: openDetails,

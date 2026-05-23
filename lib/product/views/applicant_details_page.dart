@@ -313,6 +313,42 @@ class _ApplicantDetailsScreenState extends State<ApplicantDetailsScreen> {
     _selectedDocumentsByRequirement = updatedDocuments;
   }
 
+  Future<Object?> _saveOtherDetailToVault({
+    required String userId,
+    required String name,
+    required String value,
+  }) async {
+    final client = Supabase.instance.client;
+    final existingItems = await client
+        .from('vault')
+        .select('id')
+        .eq('user_id', userId)
+        .eq('name', name)
+        .limit(1);
+
+    if (existingItems.isNotEmpty) {
+      final existingId = existingItems.first['id'];
+      await client
+          .from('vault')
+          .update({'value': value, 'type': 'text'})
+          .eq('id', existingId);
+      return existingId;
+    }
+
+    final vaultResponse = await client
+        .from('vault')
+        .insert({
+          'user_id': userId,
+          'name': name,
+          'value': value,
+          'type': 'text',
+        })
+        .select('id')
+        .single();
+
+    return vaultResponse['id'];
+  }
+
   Future<void> _selectTimeSlot() async {
     final pickedTimeSlot = await showTimeSlotPicker(
       context,
@@ -435,18 +471,13 @@ class _ApplicantDetailsScreenState extends State<ApplicantDetailsScreen> {
         final text = _otherRequirementControllers[req]?.text.trim() ?? '';
         if (text.isNotEmpty &&
             !_selectedDocumentsByRequirement.containsKey(req)) {
-          final vaultResponse = await Supabase.instance.client
-              .from('vault')
-              .insert({
-                'user_id': userId,
-                'name': req,
-                'value': text,
-                'type': 'text',
-              })
-              .select('id')
-              .single();
+          final vaultDocumentId = await _saveOtherDetailToVault(
+            userId: userId,
+            name: req,
+            value: text,
+          );
 
-          _selectedDocumentsByRequirement[req] = {'id': vaultResponse['id']};
+          _selectedDocumentsByRequirement[req] = {'id': vaultDocumentId};
         }
       }
 
