@@ -5,7 +5,7 @@
 Build command:
 
 ```sh
-bash scripts/cloudflare_build.sh
+bash ./cloudflare-build.sh
 ```
 
 Build output directory:
