@@ -1,5 +1,3 @@
-import 'dart:io';
-
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -13,6 +11,9 @@ import 'package:doorsy/home/viewmodels/home_view_model.dart';
 import 'package:doorsy/product/views/payment_page.dart';
 import 'package:doorsy/product/views/product_flow_types.dart';
 import 'package:doorsy/profile/views/documents_screen.dart';
+import 'package:doorsy/shared/adaptive_page_route.dart';
+import 'package:doorsy/shared/platform_file_reader.dart';
+import 'package:doorsy/shared/tablet_width_page.dart';
 import 'package:doorsy/shared/time_slot_picker.dart';
 
 class ApplicantDetailsScreen extends StatefulWidget {
@@ -158,16 +159,7 @@ class _ApplicantDetailsScreenState extends State<ApplicantDetailsScreen> {
   }
 
   Future<Uint8List> _readFileBytes(PlatformFile file) async {
-    if (file.bytes != null) {
-      return file.bytes!;
-    }
-
-    final filePath = file.path;
-    if (filePath == null || filePath.isEmpty) {
-      throw const FileSystemException('Unable to read the selected file.');
-    }
-
-    return File(filePath).readAsBytes();
+    return readPlatformFileBytes(file);
   }
 
   String _buildStoragePath(String userId, String fileName) {
@@ -203,7 +195,7 @@ class _ApplicantDetailsScreenState extends State<ApplicantDetailsScreen> {
     FocusManager.instance.primaryFocus?.unfocus();
 
     final result = await Navigator.of(context).push<List<Map<String, dynamic>>>(
-      MaterialPageRoute(
+      adaptivePageRoute<List<Map<String, dynamic>>>(
         builder: (_) =>
             const DocumentsScreen(selectionMode: true, singleSelection: true),
       ),
@@ -524,19 +516,21 @@ class _ApplicantDetailsScreenState extends State<ApplicantDetailsScreen> {
       context.read<HomeViewModel>().requestOrdersRefresh();
 
       final skippedPayment = await Navigator.of(context).push<bool>(
-        MaterialPageRoute<bool>(
-          builder: (_) => PaymentSummaryScreen(
-            orderId: orderId,
-            service: widget.service,
-            applicantName: trimmedName,
-            phone: trimmedPhone,
-            isMine: _isMine,
-            supportPhone: _isMine ? null : trimmedSupportPhone,
-            totalChargeText: widget.totalChargeText,
-            totalChargeValue: widget.totalChargeValue,
-            selectedDocumentIds: _selectedDocumentIds,
-            paymentFlowLoading: widget.paymentFlowLoading,
-            startPaidCheckout: widget.startPaidCheckout,
+        adaptivePageRoute<bool>(
+          builder: (_) => TabletWidthPage(
+            child: PaymentSummaryScreen(
+              orderId: orderId,
+              service: widget.service,
+              applicantName: trimmedName,
+              phone: trimmedPhone,
+              isMine: _isMine,
+              supportPhone: _isMine ? null : trimmedSupportPhone,
+              totalChargeText: widget.totalChargeText,
+              totalChargeValue: widget.totalChargeValue,
+              selectedDocumentIds: _selectedDocumentIds,
+              paymentFlowLoading: widget.paymentFlowLoading,
+              startPaidCheckout: widget.startPaidCheckout,
+            ),
           ),
         ),
       );

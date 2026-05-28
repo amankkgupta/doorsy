@@ -1,12 +1,15 @@
-import 'dart:io';
 import 'package:file_picker/file_picker.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'package:doorsy/app_logger.dart';
 import 'package:doorsy/app_theme.dart';
+import 'package:doorsy/shared/adaptive_page_route.dart';
+import 'package:doorsy/shared/platform_file_reader.dart';
 import 'package:doorsy/shared/refresh_debounce_mixin.dart';
+import 'package:doorsy/shared/tablet_width_page.dart';
 
 class DocumentsScreen extends StatefulWidget {
   const DocumentsScreen({
@@ -162,16 +165,7 @@ class _DocumentsScreenState extends State<DocumentsScreen>
   }
 
   Future<Uint8List> _readFileBytes(PlatformFile file) async {
-    if (file.bytes != null) {
-      return file.bytes!;
-    }
-
-    final filePath = file.path;
-    if (filePath == null || filePath.isEmpty) {
-      throw const FileSystemException('Unable to read the selected file.');
-    }
-
-    return File(filePath).readAsBytes();
+    return readPlatformFileBytes(file);
   }
 
   String _buildStoragePath(String userId, String fileName) {
@@ -274,11 +268,19 @@ class _DocumentsScreenState extends State<DocumentsScreen>
       }
 
       await Navigator.of(context).push(
-        MaterialPageRoute<void>(
-          builder: (_) => _VaultImagePreviewScreen(
-            title: (document['name'] ?? 'Preview').toString(),
-            imageUrl: imageUrl,
-          ),
+        adaptivePageRoute<void>(
+          builder: (_) {
+            final preview = _VaultImagePreviewScreen(
+              title: (document['name'] ?? 'Preview').toString(),
+              imageUrl: imageUrl,
+            );
+
+            if (!kIsWeb) {
+              return preview;
+            }
+
+            return TabletWidthPage(child: preview);
+          },
         ),
       );
     } catch (error) {

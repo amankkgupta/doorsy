@@ -6,6 +6,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'package:doorsy/app_logger.dart';
 import 'package:doorsy/app_constants.dart';
+import 'package:doorsy/auth/auth_redirect_store.dart';
 import 'package:doorsy/notifications/notification_service.dart';
 import 'package:doorsy/payments/payment_gateway_config.dart';
 
@@ -14,7 +15,7 @@ class AuthViewModel extends ChangeNotifier {
     _authSubscription = _supabase.auth.onAuthStateChange.listen((event) {
       _user = event.session?.user ?? _supabase.auth.currentSession?.user;
       _errorMessage = null;
-      unawaited(_syncUserRecord());
+      unawaited(_completeAuthSessionIfNeeded());
       if (_hasCompletedBootstrap) {
         _isInitializing = false;
       }
@@ -38,12 +39,14 @@ class AuthViewModel extends ChangeNotifier {
   Map<String, dynamic>? _userRecord;
   String? _errorMessage;
   String? _pendingHomeSnackBarMessage;
+  String? _pendingAppliedReferCode;
   bool _isLoading = false;
   bool _isSigningIn = false;
   bool _isSigningOut = false;
   bool _isGoogleInitialized = false;
   bool _isInitializing = true;
   bool _hasCompletedBootstrap = false;
+  bool _isCompletingAuthSession = false;
 
   bool get isLoggedIn => _user != null;
   bool get isLoading => _isLoading;
@@ -65,7 +68,7 @@ class AuthViewModel extends ChangeNotifier {
   Future<void> _bootstrapAuth() async {
     try {
       _user = _supabase.auth.currentSession?.user ?? _supabase.auth.currentUser;
-      await _syncUserRecord();
+      await _completeAuthSessionIfNeeded();
     } catch (e) {
       AppLogger.log('Auth bootstrap failed: $e');
     } finally {
@@ -154,6 +157,29 @@ class AuthViewModel extends ChangeNotifier {
       notifyListeners();
     } catch (error) {
       AppLogger.log('Unable to sync user referral record: $error');
+    }
+  }
+
+  Future<void> _completeAuthSessionIfNeeded({String? appliedReferCode}) async {
+    final authUser = _user ?? _supabase.auth.currentUser;
+    if (authUser == null || _isCompletingAuthSession) {
+      return;
+    }
+
+    _isCompletingAuthSession = true;
+    try {
+      final pendingWebReferCode = kIsWeb
+          ? await AuthRedirectStore.takePendingReferCode()
+          : null;
+      final pendingReferCode =
+          appliedReferCode ?? _pendingAppliedReferCode ?? pendingWebReferCode;
+      await _ensureUserRecord(authUser, appliedReferCode: pendingReferCode);
+      if (pendingReferCode != null) {
+        _pendingAppliedReferCode = null;
+      }
+      await _syncUserRecord();
+    } finally {
+      _isCompletingAuthSession = false;
     }
   }
 
@@ -275,7 +301,9 @@ class AuthViewModel extends ChangeNotifier {
   Future<void> _clearFailedSignInSession() async {
     try {
       _supabase.auth.stopAutoRefresh();
-      await _googleSignIn.signOut();
+      if (!kIsWeb) {
+        await _googleSignIn.signOut();
+      }
       await _supabase.auth.signOut(scope: SignOutScope.local);
     } catch (e) {
       AppLogger.log('Failed to clear sign-in session: $e');
@@ -298,6 +326,28 @@ class AuthViewModel extends ChangeNotifier {
     notifyListeners();
 
     try {
+      _pendingAppliedReferCode = _sanitizeAppliedReferCode(appliedReferCode);
+
+      if (kIsWeb) {
+        final redirectOrigin = AuthRedirectStore.currentOrigin();
+        if (redirectOrigin.isEmpty) {
+          throw const AuthException('Web auth redirect origin is unavailable.');
+        }
+
+        await AuthRedirectStore.savePendingReferCode(_pendingAppliedReferCode);
+        final didLaunch = await _supabase.auth.signInWithOAuth(
+          OAuthProvider.google,
+          redirectTo: redirectOrigin,
+          scopes: _googleScopes.join(' '),
+        );
+        if (!didLaunch) {
+          await AuthRedirectStore.savePendingReferCode(null);
+          _pendingAppliedReferCode = null;
+          throw const AuthException('Unable to launch Google sign-in.');
+        }
+        return;
+      }
+
       if (!_isGoogleInitialized) {
         await _initializeGoogleSignIn();
       }
@@ -315,8 +365,7 @@ class AuthViewModel extends ChangeNotifier {
       await _signInToSupabaseWithGoogleUser(googleUser);
       hasAuthenticatedWithProvider = true;
       if (_user != null) {
-        await _ensureUserRecord(_user!, appliedReferCode: appliedReferCode);
-        await _syncUserRecord();
+        await _completeAuthSessionIfNeeded(appliedReferCode: appliedReferCode);
       }
       await NotificationService.requestPermissionAfterSignIn();
       if (_user != null) {
@@ -346,6 +395,9 @@ class AuthViewModel extends ChangeNotifier {
     } finally {
       _isSigningIn = false;
       _isLoading = false;
+      if (_user == null) {
+        _pendingAppliedReferCode = null;
+      }
       notifyListeners();
     }
   }
@@ -364,10 +416,13 @@ class AuthViewModel extends ChangeNotifier {
     try {
       await NotificationService.markCurrentUserInactive();
       _supabase.auth.stopAutoRefresh();
-      await _googleSignIn.signOut();
+      if (!kIsWeb) {
+        await _googleSignIn.signOut();
+      }
       await _supabase.auth.signOut(scope: SignOutScope.local);
       _user = null;
       _userRecord = null;
+      _pendingAppliedReferCode = null;
       _errorMessage = null;
     } on AuthException catch (error) {
       AppLogger.log('Supabase sign out error: $error');

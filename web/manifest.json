@@ -1,12 +1,18 @@
 {
-    "name": "Doorsy",
+    "name": "Doorsy - Doorstep Services",
     "short_name": "Doorsy",
-    "start_url": ".",
+    "start_url": "/",
+    "scope": "/",
     "display": "standalone",
-    "background_color": "#0175C2",
-    "theme_color": "#0175C2",
-    "description": "A new Flutter project.",
-    "orientation": "portrait-primary",
+    "background_color": "#F4FAFC",
+    "theme_color": "#0B6E8A",
+    "description": "Book doorstep services, manage requests, upload documents securely, track bookings, chat with support, and pay online with Doorsy.",
+    "orientation": "any",
+    "categories": [
+        "business",
+        "productivity",
+        "utilities"
+    ],
     "prefer_related_applications": false,
     "icons": [
         {

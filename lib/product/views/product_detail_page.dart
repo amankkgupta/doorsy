@@ -12,9 +12,13 @@ import 'package:doorsy/home/viewmodels/home_view_model.dart';
 import 'package:doorsy/payments/payment_gateway_config.dart';
 import 'package:doorsy/payments/payment_flow_coordinator.dart';
 import 'package:doorsy/product/views/applicant_details_page.dart';
+import 'package:doorsy/shared/adaptive_page_route.dart';
+import 'package:doorsy/shared/tablet_width_page.dart';
 
 class ProductDetailsScreen extends StatefulWidget {
-  const ProductDetailsScreen({super.key});
+  const ProductDetailsScreen({super.key, this.productId});
+
+  final String? productId;
 
   @override
   State<ProductDetailsScreen> createState() => _ProductDetailsScreenState();
@@ -29,6 +33,7 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
   ];
 
   Future<Map<String, dynamic>>? _productFuture;
+  ServiceItem? _service;
   String? _productId;
   dynamic _productAmount;
   dynamic _productRange;
@@ -83,11 +88,15 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
   void didChangeDependencies() {
     super.didChangeDependencies();
 
-    final service = ModalRoute.of(context)!.settings.arguments as ServiceItem;
+    final routeArguments = ModalRoute.of(context)?.settings.arguments;
+    final service = routeArguments is ServiceItem
+        ? routeArguments
+        : _serviceFromProductId(widget.productId ?? routeArguments?.toString());
     if (_productId == service.productId) {
       return;
     }
 
+    _service = service;
     _productId = service.productId;
     _productAmount = null;
     _productRange = null;
@@ -95,6 +104,17 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
     _otherRequirements = const [];
     _isTimeSlotEnabled = true;
     _productFuture = _fetchProductDetails(service.productId);
+  }
+
+  ServiceItem _serviceFromProductId(String? productId) {
+    final normalizedProductId = productId?.trim() ?? '';
+    return ServiceItem(
+      productId: normalizedProductId,
+      title: 'Service',
+      description: 'Book this service online.',
+      icon: Icons.design_services_outlined,
+      colors: const [AppTheme.seedColor, AppTheme.splashLight],
+    );
   }
 
   Future<Map<String, dynamic>> _fetchProductDetails(String productId) async {
@@ -109,6 +129,23 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
           .single();
 
       final product = Map<String, dynamic>.from(response);
+      final productName = (product['product_name'] ?? '').toString().trim();
+      final productNameHindi = (product['product_name_hindi'] ?? '')
+          .toString()
+          .trim();
+      if (_service == null || _service!.title == 'Service') {
+        _service = ServiceItem(
+          productId: productId,
+          title: productName.isEmpty ? 'Service' : productName,
+          description: productNameHindi.isEmpty
+              ? 'Book this service online.'
+              : productNameHindi,
+          icon: _service?.icon ?? Icons.design_services_outlined,
+          colors:
+              _service?.colors ??
+              const [AppTheme.seedColor, AppTheme.splashLight],
+        );
+      }
       _productAmount = product['amount'];
       _productRange = product['range'];
       _requiredDocuments = _parseDocuments(product['documents']);
@@ -131,7 +168,8 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
     }
 
     final normalized = text.replaceAll(' ', '');
-    if (normalized.startsWith('₹') || normalized.toLowerCase().startsWith('rs')) {
+    if (normalized.startsWith('₹') ||
+        normalized.toLowerCase().startsWith('rs')) {
       return text;
     }
 
@@ -297,7 +335,10 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
     return amount <= 0;
   }
 
-  bool _shouldUseDirectOrderFlow({required dynamic amount, required dynamic range}) {
+  bool _shouldUseDirectOrderFlow({
+    required dynamic amount,
+    required dynamic range,
+  }) {
     return _hasRange(range) ||
         _isFreeProduct(amount) ||
         !PaymentGatewayConfig.hasConfiguredGateway;
@@ -552,108 +593,110 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
     );
 
     Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) => ApplicantDetailsScreen(
-          service: service,
-          isFreeProduct: isFreeProduct,
-          totalChargeText: displayChargeText,
-          totalChargeValue: displayFee,
-          requiredDocuments: requiredDocuments,
-          otherRequirements: otherRequirements,
-          isTimeSlotEnabled: isTimeSlotEnabled,
-          formatApplicantName: _formatApplicantName,
-          isValidTenDigitPhone: _isValidTenDigitPhone,
-          openTermsUrl: _openTermsUrl,
-          paymentFlowLoading: _paymentFlowLoading,
-          createFreeOrder:
-              ({
-                required userId,
-                required applicantName,
-                required phone,
-                required isMine,
-                required supportPhone,
-                required selectedDocumentIds,
-                required timeSlot,
-              }) async {
-                final orderId = await _createAppOrder(
-                  userId: userId,
-                  service: service,
-                  applicantName: applicantName,
-                  phone: phone,
-                  isMine: isMine,
-                  supportPhone: supportPhone,
-                  fee: displayFee,
-                  timeSlot: timeSlot,
-                );
+      adaptivePageRoute<void>(
+        builder: (_) => TabletWidthPage(
+          child: ApplicantDetailsScreen(
+            service: service,
+            isFreeProduct: isFreeProduct,
+            totalChargeText: displayChargeText,
+            totalChargeValue: displayFee,
+            requiredDocuments: requiredDocuments,
+            otherRequirements: otherRequirements,
+            isTimeSlotEnabled: isTimeSlotEnabled,
+            formatApplicantName: _formatApplicantName,
+            isValidTenDigitPhone: _isValidTenDigitPhone,
+            openTermsUrl: _openTermsUrl,
+            paymentFlowLoading: _paymentFlowLoading,
+            createFreeOrder:
+                ({
+                  required userId,
+                  required applicantName,
+                  required phone,
+                  required isMine,
+                  required supportPhone,
+                  required selectedDocumentIds,
+                  required timeSlot,
+                }) async {
+                  final orderId = await _createAppOrder(
+                    userId: userId,
+                    service: service,
+                    applicantName: applicantName,
+                    phone: phone,
+                    isMine: isMine,
+                    supportPhone: supportPhone,
+                    fee: displayFee,
+                    timeSlot: timeSlot,
+                  );
 
-                await _linkVaultDocumentsToOrder(
-                  orderId: orderId,
-                  selectedDocumentIds: selectedDocumentIds,
-                );
+                  await _linkVaultDocumentsToOrder(
+                    orderId: orderId,
+                    selectedDocumentIds: selectedDocumentIds,
+                  );
 
-                if (!mounted) {
-                  return;
-                }
-                homeViewModel.requestOrdersRefresh();
-              },
-          createPaidOrder:
-              ({
-                required userId,
-                required applicantName,
-                required phone,
-                required isMine,
-                required supportPhone,
-                required selectedDocumentIds,
-                required timeSlot,
-              }) async {
-                final orderId = await _createAppOrder(
-                  userId: userId,
-                  service: service,
-                  applicantName: applicantName,
-                  phone: phone,
-                  isMine: isMine,
-                  supportPhone: supportPhone,
-                  fee: _parsedFee(_productAmount),
-                  timeSlot: timeSlot,
-                );
+                  if (!mounted) {
+                    return;
+                  }
+                  homeViewModel.requestOrdersRefresh();
+                },
+            createPaidOrder:
+                ({
+                  required userId,
+                  required applicantName,
+                  required phone,
+                  required isMine,
+                  required supportPhone,
+                  required selectedDocumentIds,
+                  required timeSlot,
+                }) async {
+                  final orderId = await _createAppOrder(
+                    userId: userId,
+                    service: service,
+                    applicantName: applicantName,
+                    phone: phone,
+                    isMine: isMine,
+                    supportPhone: supportPhone,
+                    fee: _parsedFee(_productAmount),
+                    timeSlot: timeSlot,
+                  );
 
-                await _linkVaultDocumentsToOrder(
-                  orderId: orderId,
-                  selectedDocumentIds: selectedDocumentIds,
-                );
+                  await _linkVaultDocumentsToOrder(
+                    orderId: orderId,
+                    selectedDocumentIds: selectedDocumentIds,
+                  );
 
-                return orderId;
-              },
-          startPaidCheckout:
-              ({
-                required orderId,
-                required userId,
-                required applicantName,
-                required phone,
-                required isMine,
-                required supportPhone,
-                required payableAmount,
-                required selectedDocumentIds,
-              }) {
-                return _startPaidCheckout(
-                  orderId: orderId,
-                  userId: userId,
-                  service: service,
-                  applicantName: applicantName,
-                  phone: phone,
-                  isMine: isMine,
-                  supportPhone: supportPhone,
-                  payableAmount: payableAmount,
-                  selectedDocumentIds: selectedDocumentIds,
-                );
-              },
-          onPaymentSkipped: () {
-            _showPaymentStatusDialog(
-              title: 'Booking Successful',
-              message: 'Your booking has been created successfully.',
-              isSuccess: true,
-            );
-          },
+                  return orderId;
+                },
+            startPaidCheckout:
+                ({
+                  required orderId,
+                  required userId,
+                  required applicantName,
+                  required phone,
+                  required isMine,
+                  required supportPhone,
+                  required payableAmount,
+                  required selectedDocumentIds,
+                }) {
+                  return _startPaidCheckout(
+                    orderId: orderId,
+                    userId: userId,
+                    service: service,
+                    applicantName: applicantName,
+                    phone: phone,
+                    isMine: isMine,
+                    supportPhone: supportPhone,
+                    payableAmount: payableAmount,
+                    selectedDocumentIds: selectedDocumentIds,
+                  );
+                },
+            onPaymentSkipped: () {
+              _showPaymentStatusDialog(
+                title: 'Booking Successful',
+                message: 'Your booking has been created successfully.',
+                isSuccess: true,
+              );
+            },
+          ),
         ),
       ),
     );
@@ -661,7 +704,12 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final service = ModalRoute.of(context)!.settings.arguments as ServiceItem;
+    final service =
+        _service ??
+        _serviceFromProductId(
+          widget.productId ??
+              ModalRoute.of(context)?.settings.arguments?.toString(),
+        );
 
     return Scaffold(
       backgroundColor: const Color(0xFFF4FAFC),
@@ -919,7 +967,9 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
                                   fontWeight: FontWeight.w600,
                                 ),
                               ),
-                              if (!hasRange && hasDiscount && discountPercent != null)
+                              if (!hasRange &&
+                                  hasDiscount &&
+                                  discountPercent != null)
                                 Container(
                                   padding: const EdgeInsets.symmetric(
                                     horizontal: 10,

@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:razorpay_flutter/razorpay_flutter.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import 'package:doorsy/app_logger.dart';
 import 'package:doorsy/payments/payment_gateway_config.dart';
@@ -110,7 +111,15 @@ class PaymentFlowCoordinator<TPending> {
     paymentFlowLoading.value = true;
 
     try {
+      if (!PaymentGatewayConfig.hasLoaded) {
+        await PaymentGatewayConfig.initialize();
+      }
+      if (!PaymentGatewayConfig.hasConfiguredGateway) {
+        throw Exception('Payment gateway is not configured right now.');
+      }
+
       final amountText = payableAmount.toStringAsFixed(2);
+      final returnUrl = kIsWeb ? _webPaymentReturnUrl() : null;
 
       if (PaymentGatewayConfig.isRazorpay) {
         final paymentSession = await RazorpayPaymentService.createOrderSession(
@@ -118,9 +127,17 @@ class PaymentFlowCoordinator<TPending> {
           customerName: applicantName,
           customerPhone: phone,
           amount: amountText,
+          returnUrl: returnUrl,
         );
 
         _pendingSetter(await createPendingPayment(paymentSession.orderId));
+
+        if (kIsWeb) {
+          await _openWebCheckout(paymentSession.checkoutUrl);
+          paymentFlowLoading.value = false;
+          await _showWebCheckoutPendingStatus();
+          return;
+        }
 
         await RazorpayPaymentService.openCheckout(
           session: paymentSession,
@@ -136,15 +153,58 @@ class PaymentFlowCoordinator<TPending> {
         customerName: applicantName,
         customerPhone: phone,
         amount: amountText,
+        returnUrl: returnUrl,
       );
 
       _pendingSetter(await createPendingPayment(paymentSession.orderId));
+      if (kIsWeb) {
+        await _openWebCheckout(paymentSession.checkoutUrl);
+        paymentFlowLoading.value = false;
+        await _showWebCheckoutPendingStatus();
+        return;
+      }
       await CashfreePaymentService.openCheckout(paymentSession);
     } catch (error) {
       AppLogger.log('$startFailureLogLabel: $error');
       paymentFlowLoading.value = false;
       rethrow;
     }
+  }
+
+  String _webPaymentReturnUrl() {
+    final current = Uri.base;
+    return current
+        .replace(
+          queryParameters: {...current.queryParameters, 'payment_return': '1'},
+        )
+        .toString();
+  }
+
+  Future<void> _openWebCheckout(String? checkoutUrl) async {
+    final uri = Uri.tryParse(checkoutUrl?.trim() ?? '');
+    if (uri == null || !uri.hasScheme) {
+      throw Exception(
+        'Web checkout URL was not returned by the payment function. Update the payment Edge Function to return checkout_url, payment_url, payment_link, or redirect_url for web.',
+      );
+    }
+
+    final didLaunch = await launchUrl(
+      uri,
+      mode: LaunchMode.externalApplication,
+      webOnlyWindowName: '_self',
+    );
+    if (!didLaunch) {
+      throw Exception('Unable to open web checkout.');
+    }
+  }
+
+  Future<void> _showWebCheckoutPendingStatus() {
+    return _showStatusDialog(
+      title: pendingTitle,
+      message:
+          'Complete the payment in the checkout window. Return here after payment and refresh your bookings if the status does not update immediately.',
+      isSuccess: false,
+    );
   }
 
   Future<void> _verifyCashfreePayment(String orderId) async {

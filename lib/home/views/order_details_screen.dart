@@ -1,7 +1,3 @@
-import 'dart:io';
-
-import 'package:file_saver/file_saver.dart';
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
@@ -12,10 +8,13 @@ import 'package:doorsy/app_constants.dart';
 import 'package:doorsy/app_logger.dart';
 import 'package:doorsy/app_theme.dart';
 import 'package:doorsy/home/viewmodels/home_view_model.dart';
+import 'package:doorsy/shared/document_download.dart';
 import 'package:doorsy/shared/time_slot_picker.dart';
 
 class OrderDetailsScreen extends StatefulWidget {
-  const OrderDetailsScreen({super.key});
+  const OrderDetailsScreen({super.key, this.orderId});
+
+  final String? orderId;
 
   @override
   State<OrderDetailsScreen> createState() => _OrderDetailsScreenState();
@@ -34,7 +33,14 @@ class _OrderDetailsScreenState extends State<OrderDetailsScreen> {
     super.didChangeDependencies();
     _scaffoldMessenger = ScaffoldMessenger.maybeOf(context);
 
-    final orderId = ModalRoute.of(context)!.settings.arguments as String;
+    final routeArgument = ModalRoute.of(context)?.settings.arguments;
+    final orderId = widget.orderId ?? routeArgument?.toString() ?? '';
+    if (orderId.isEmpty) {
+      _orderFuture = Future<Map<String, dynamic>>.error(
+        Exception('Order id is missing.'),
+      );
+      return;
+    }
     if (_orderId == orderId) {
       return;
     }
@@ -288,38 +294,10 @@ class _OrderDetailsScreenState extends State<OrderDetailsScreen> {
 
     try {
       final safeName = _safeFileName(name, uri);
-      final client = HttpClient();
-      final request = await client.getUrl(uri);
-      final response = await request.close();
-
-      if (response.statusCode < 200 || response.statusCode >= 300) {
-        throw HttpException(
-          'Download failed with status ${response.statusCode}',
-          uri: uri,
-        );
-      }
-
-      final bytes = await consolidateHttpClientResponseBytes(response);
-      client.close(force: true);
-      final fileExtension = _fileExtension(safeName);
-      final fileNameWithoutExtension = _fileNameWithoutExtension(safeName);
-      final mimeType = _mimeTypeForFileName(safeName);
-
-      if (Platform.isAndroid) {
-        await FileSaver.instance.saveAs(
-          name: fileNameWithoutExtension,
-          bytes: bytes,
-          fileExtension: fileExtension,
-          mimeType: mimeType,
-        );
-      } else {
-        await FileSaver.instance.saveFile(
-          name: fileNameWithoutExtension,
-          bytes: bytes,
-          fileExtension: fileExtension,
-          mimeType: mimeType,
-        );
-      }
+      final successMessage = await downloadDocumentFromUri(
+        uri: uri,
+        fileName: safeName,
+      );
 
       if (!mounted) {
         return;
@@ -327,11 +305,7 @@ class _OrderDetailsScreenState extends State<OrderDetailsScreen> {
 
       _showSnackBar(
         SnackBar(
-          content: Text(
-            Platform.isAndroid
-                ? 'Choose Downloads or Pictures to save $safeName'
-                : 'Saved $safeName',
-          ),
+          content: Text(successMessage),
           duration: const Duration(seconds: 2),
         ),
       );
@@ -389,40 +363,6 @@ class _OrderDetailsScreenState extends State<OrderDetailsScreen> {
     }
 
     return hasExtension ? '$sanitizedName.$uriExtension' : sanitizedName;
-  }
-
-  String _fileExtension(String fileName) {
-    final parts = fileName.split('.');
-    if (parts.length < 2) {
-      return '';
-    }
-    return parts.last;
-  }
-
-  String _fileNameWithoutExtension(String fileName) {
-    final parts = fileName.split('.');
-    if (parts.length < 2) {
-      return fileName;
-    }
-    parts.removeLast();
-    return parts.join('.');
-  }
-
-  MimeType _mimeTypeForFileName(String fileName) {
-    final extension = fileName.split('.').last.toLowerCase();
-    switch (extension) {
-      case 'pdf':
-        return MimeType.pdf;
-      case 'jpg':
-      case 'jpeg':
-        return MimeType.jpeg;
-      case 'png':
-        return MimeType.png;
-      case 'webp':
-        return MimeType.webp;
-      default:
-        return MimeType.other;
-    }
   }
 
   @override

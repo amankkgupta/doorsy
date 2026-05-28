@@ -218,6 +218,19 @@ class _PaymentSummaryScreenState extends State<PaymentSummaryScreen> {
         payableAmount: _payableAmount,
         selectedDocumentIds: widget.selectedDocumentIds,
       );
+    } catch (error) {
+      AppLogger.log('Payment start failed from summary screen: $error');
+      if (!mounted) {
+        return;
+      }
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(
+            content: Text(_friendlyPaymentError(error)),
+            duration: const Duration(seconds: 4),
+          ),
+        );
     } finally {
       if (mounted) {
         setState(() {
@@ -225,6 +238,15 @@ class _PaymentSummaryScreenState extends State<PaymentSummaryScreen> {
         });
       }
     }
+  }
+
+  String _friendlyPaymentError(Object error) {
+    final message = error.toString().replaceFirst('Exception: ', '').trim();
+    if (message.isEmpty) {
+      return 'Unable to start payment right now.';
+    }
+
+    return message;
   }
 
   InputDecoration _couponDecoration() {

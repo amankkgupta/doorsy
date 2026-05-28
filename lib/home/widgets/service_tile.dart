@@ -18,7 +18,7 @@ class ServiceTile extends StatelessWidget {
         onTap: () {
           Navigator.pushNamed(
             context,
-            AppRoutes.productDetails,
+            AppRoutes.serviceDetailsPath(service.productId),
             arguments: service,
           );
         },

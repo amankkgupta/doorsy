@@ -168,6 +168,22 @@ class _SignInScreenState extends State<SignInScreen> {
           });
         }
 
+        final actionPanel = _SignInActionPanel(
+          showReferCodeField: _showReferCodeField,
+          referCodeController: _referCodeController,
+          authViewModel: authViewModel,
+          isApplyingReferCode: _isApplyingReferCode,
+          isReferCodeApplied: _isReferCodeApplied,
+          referCodeMessage: _referCodeMessage,
+          onApplyReferCode: () => _applyReferCode(authViewModel),
+          onReferCodeChanged: _handleReferCodeChanged,
+          onToggleReferCode: () {
+            setState(() {
+              _showReferCodeField = !_showReferCodeField;
+            });
+          },
+        );
+
         return Scaffold(
           resizeToAvoidBottomInset: false,
           backgroundColor: const Color(0xFFF4FAFC),
@@ -184,137 +200,244 @@ class _SignInScreenState extends State<SignInScreen> {
               ),
             ),
             child: SafeArea(
-              child: Column(
-                children: [
-                  Expanded(
-                    child: Stack(
-                      fit: StackFit.expand,
-                      children: [
-                        NotificationListener<ScrollNotification>(
-                          onNotification: (notification) {
-                            if (notification is ScrollStartNotification &&
-                                notification.dragDetails != null) {
-                              _isUserDraggingSlider = true;
-                              _stopAutoSlide();
-                            }
+              child: LayoutBuilder(
+                builder: (context, constraints) {
+                  final isSplitLayout =
+                      constraints.maxWidth >= 760 &&
+                      constraints.maxHeight >= 520;
+                  if (isSplitLayout) {
+                    return _DesktopSignInLayout(
+                      carousel: _SignInImageCarousel(
+                        sliderController: _sliderController,
+                        sliderImages: _sliderImages,
+                        currentSlide: _currentSlide,
+                        isWideLayout: true,
+                        onPageChanged: (index) {
+                          setState(() {
+                            _currentSlide = index;
+                          });
+                        },
+                        onScrollNotification: _handleSliderScrollNotification,
+                      ),
+                      actionPanel: actionPanel,
+                    );
+                  }
 
-                            if (notification is ScrollEndNotification &&
-                                _isUserDraggingSlider) {
-                              _isUserDraggingSlider = false;
-                              _startAutoSlide();
-                            }
-                            return false;
-                          },
-                          child: PageView.builder(
-                            controller: _sliderController,
-                            itemCount: _sliderImages.length,
-                            onPageChanged: (index) {
-                              setState(() {
-                                _currentSlide = index;
-                              });
-                            },
-                            itemBuilder: (context, index) {
-                              return LayoutBuilder(
-                                builder: (context, constraints) {
-                                  return SingleChildScrollView(
-                                    child: Image.asset(
-                                      _sliderImages[index],
-                                      width: constraints.maxWidth,
-                                      fit: BoxFit.fitWidth,
-                                      alignment: Alignment.topCenter,
-                                    ),
-                                  );
-                                },
-                              );
-                            },
-                          ),
-                        ),
-                        Positioned(
-                          left: 0,
-                          right: 0,
-                          bottom: 16,
-                          child: Row(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 10,
-                                  vertical: 6,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: const Color(
-                                    0xFFD9D9D9,
-                                  ).withValues(alpha: 0.72),
-                                  borderRadius: BorderRadius.circular(999),
-                                ),
-                                child: Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: List.generate(_sliderImages.length, (
-                                    index,
-                                  ) {
-                                    final isActive = _currentSlide == index;
-                                    return AnimatedContainer(
-                                      duration: const Duration(milliseconds: 200),
-                                      margin: const EdgeInsets.symmetric(
-                                        horizontal: 4,
-                                      ),
-                                      width: isActive ? 18 : 8,
-                                      height: 8,
-                                      decoration: BoxDecoration(
-                                        color: isActive
-                                            ? const Color(0xFF1976D2)
-                                            : const Color(0xFF8E8E8E),
-                                        borderRadius: BorderRadius.circular(999),
-                                      ),
-                                    );
-                                  }),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ],
+                  return _MobileSignInLayout(
+                    carousel: _SignInImageCarousel(
+                      sliderController: _sliderController,
+                      sliderImages: _sliderImages,
+                      currentSlide: _currentSlide,
+                      isWideLayout: false,
+                      onPageChanged: (index) {
+                        setState(() {
+                          _currentSlide = index;
+                        });
+                      },
+                      onScrollNotification: _handleSliderScrollNotification,
                     ),
-                  ),
-                  Builder(
-                    builder: (context) {
-                      final mediaQuery = MediaQuery.of(context);
-                      final keyboardInset = mediaQuery.viewInsets.bottom;
-                      final safeBottom = mediaQuery.viewPadding.bottom;
-
-                      return AnimatedPadding(
-                        duration: const Duration(milliseconds: 180),
-                        curve: Curves.easeOut,
-                        padding: EdgeInsets.fromLTRB(
-                          16,
-                          12,
-                          16,
-                          18 + (keyboardInset > 0 ? keyboardInset : safeBottom),
-                        ),
-                        child: _SignInActionPanel(
-                          showReferCodeField: _showReferCodeField,
-                          referCodeController: _referCodeController,
-                          authViewModel: authViewModel,
-                          isApplyingReferCode: _isApplyingReferCode,
-                          isReferCodeApplied: _isReferCodeApplied,
-                          referCodeMessage: _referCodeMessage,
-                          onApplyReferCode: () => _applyReferCode(authViewModel),
-                          onReferCodeChanged: _handleReferCodeChanged,
-                          onToggleReferCode: () {
-                            setState(() {
-                              _showReferCodeField = !_showReferCodeField;
-                            });
-                          },
-                        ),
-                      );
-                    },
-                  ),
-                ],
+                    actionPanel: actionPanel,
+                  );
+                },
               ),
             ),
           ),
         );
       },
+    );
+  }
+
+  bool _handleSliderScrollNotification(ScrollNotification notification) {
+    if (notification is ScrollStartNotification &&
+        notification.dragDetails != null) {
+      _isUserDraggingSlider = true;
+      _stopAutoSlide();
+    }
+
+    if (notification is ScrollEndNotification && _isUserDraggingSlider) {
+      _isUserDraggingSlider = false;
+      _startAutoSlide();
+    }
+    return false;
+  }
+}
+
+class _MobileSignInLayout extends StatelessWidget {
+  const _MobileSignInLayout({
+    required this.carousel,
+    required this.actionPanel,
+  });
+
+  final Widget carousel;
+  final Widget actionPanel;
+
+  @override
+  Widget build(BuildContext context) {
+    final mediaQuery = MediaQuery.of(context);
+    final keyboardInset = mediaQuery.viewInsets.bottom;
+    final safeBottom = mediaQuery.viewPadding.bottom;
+
+    return Column(
+      children: [
+        Expanded(child: carousel),
+        AnimatedPadding(
+          duration: const Duration(milliseconds: 180),
+          curve: Curves.easeOut,
+          padding: EdgeInsets.fromLTRB(
+            16,
+            12,
+            16,
+            18 + (keyboardInset > 0 ? keyboardInset : safeBottom),
+          ),
+          child: actionPanel,
+        ),
+      ],
+    );
+  }
+}
+
+class _DesktopSignInLayout extends StatelessWidget {
+  const _DesktopSignInLayout({
+    required this.carousel,
+    required this.actionPanel,
+  });
+
+  final Widget carousel;
+  final Widget actionPanel;
+
+  @override
+  Widget build(BuildContext context) {
+    return Center(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 1180),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 28),
+          child: Row(
+            children: [
+              Expanded(
+                flex: 6,
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(28),
+                  child: carousel,
+                ),
+              ),
+              const SizedBox(width: 36),
+              Expanded(
+                flex: 4,
+                child: Align(
+                  alignment: Alignment.center,
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 430),
+                    child: actionPanel,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _SignInImageCarousel extends StatelessWidget {
+  const _SignInImageCarousel({
+    required this.sliderController,
+    required this.sliderImages,
+    required this.currentSlide,
+    required this.isWideLayout,
+    required this.onPageChanged,
+    required this.onScrollNotification,
+  });
+
+  final PageController sliderController;
+  final List<String> sliderImages;
+  final int currentSlide;
+  final bool isWideLayout;
+  final ValueChanged<int> onPageChanged;
+  final bool Function(ScrollNotification notification) onScrollNotification;
+
+  @override
+  Widget build(BuildContext context) {
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        NotificationListener<ScrollNotification>(
+          onNotification: onScrollNotification,
+          child: PageView.builder(
+            controller: sliderController,
+            itemCount: sliderImages.length,
+            onPageChanged: onPageChanged,
+            itemBuilder: (context, index) {
+              return LayoutBuilder(
+                builder: (context, constraints) {
+                  if (isWideLayout) {
+                    return ColoredBox(
+                      color: Colors.white.withValues(alpha: 0.38),
+                      child: Center(
+                        child: Image.asset(
+                          sliderImages[index],
+                          width: constraints.maxWidth,
+                          height: constraints.maxHeight,
+                          fit: BoxFit.contain,
+                          alignment: Alignment.center,
+                        ),
+                      ),
+                    );
+                  }
+
+                  return SingleChildScrollView(
+                    child: Image.asset(
+                      sliderImages[index],
+                      width: constraints.maxWidth,
+                      fit: BoxFit.fitWidth,
+                      alignment: Alignment.topCenter,
+                    ),
+                  );
+                },
+              );
+            },
+          ),
+        ),
+        Positioned(
+          left: 0,
+          right: 0,
+          bottom: isWideLayout ? 22 : 16,
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 6,
+                ),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFD9D9D9).withValues(alpha: 0.72),
+                  borderRadius: BorderRadius.circular(999),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: List.generate(sliderImages.length, (index) {
+                    final isActive = currentSlide == index;
+                    return AnimatedContainer(
+                      duration: const Duration(milliseconds: 200),
+                      margin: const EdgeInsets.symmetric(horizontal: 4),
+                      width: isActive ? 18 : 8,
+                      height: 8,
+                      decoration: BoxDecoration(
+                        color: isActive
+                            ? const Color(0xFF1976D2)
+                            : const Color(0xFF8E8E8E),
+                        borderRadius: BorderRadius.circular(999),
+                      ),
+                    );
+                  }),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
     );
   }
 }
@@ -397,9 +520,7 @@ class _SignInActionPanel extends StatelessWidget {
                       height: 20,
                       child: CircularProgressIndicator(
                         strokeWidth: 2.4,
-                        valueColor: AlwaysStoppedAnimation<Color>(
-                          Colors.white,
-                        ),
+                        valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
                       ),
                     )
                   else
@@ -446,7 +567,9 @@ class _SignInActionPanel extends StatelessWidget {
                 ),
               ),
               InkWell(
-                onTap: isReferCodeInteractionDisabled ? null : onToggleReferCode,
+                onTap: isReferCodeInteractionDisabled
+                    ? null
+                    : onToggleReferCode,
                 child: Text(
                   showReferCodeField ? 'Hide' : 'Apply',
                   style: TextStyle(
@@ -594,4 +717,3 @@ class _SignInActionPanel extends StatelessWidget {
     );
   }
 }
-

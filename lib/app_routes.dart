@@ -14,6 +14,8 @@ import 'package:doorsy/profile/views/order_history_screen.dart';
 import 'package:doorsy/profile/views/profile_screen.dart';
 import 'package:doorsy/profile/views/refer_and_earn_screen.dart';
 import 'package:doorsy/product/views/product_detail_page.dart';
+import 'package:doorsy/shared/adaptive_page_route.dart';
+import 'package:doorsy/shared/tablet_width_page.dart';
 import 'package:doorsy/splash_screen.dart';
 
 class AppRoutes {
@@ -21,6 +23,8 @@ class AppRoutes {
   static const signIn = '/sign-in';
   static const home = '/home';
   static const productDetails = '/product-details';
+  static const services = '/services';
+  static const orders = '/orders';
   static const documents = '/documents';
   static const contactUs = '/contact-us';
   static const aboutUs = '/about-us';
@@ -35,17 +39,170 @@ class AppRoutes {
     splash: (_) => const SplashScreen(),
     signIn: (_) => const SignInScreen(),
     home: (_) => const _ProtectedRoute(child: HomeScreen()),
-    productDetails: (_) => const _ProtectedRoute(child: ProductDetailsScreen()),
-    documents: (_) => const _ProtectedRoute(child: DocumentsScreen()),
-    contactUs: (_) => const _ProtectedRoute(child: ContactUsScreen()),
-    aboutUs: (_) => const _ProtectedRoute(child: AboutUsScreen()),
-    profile: (_) => const _ProtectedRoute(child: ProfileScreen()),
-    orderHistory: (_) => const _ProtectedRoute(child: OrderHistoryScreen()),
-    orderDetails: (_) => const _ProtectedRoute(child: OrderDetailsScreen()),
-    latestNews: (_) => const _ProtectedRoute(child: LatestNewsScreen()),
-    notifications: (_) => const _ProtectedRoute(child: NotificationsScreen()),
-    referAndEarn: (_) => const _ProtectedRoute(child: ReferAndEarnScreen()),
+    productDetails: (_) => const _ProtectedRoute(
+      child: TabletWidthPage(child: ProductDetailsScreen()),
+    ),
+    documents: (_) =>
+        const _ProtectedRoute(child: TabletWidthPage(child: DocumentsScreen())),
+    contactUs: (_) =>
+        const _ProtectedRoute(child: TabletWidthPage(child: ContactUsScreen())),
+    aboutUs: (_) =>
+        const _ProtectedRoute(child: TabletWidthPage(child: AboutUsScreen())),
+    profile: (_) =>
+        const _ProtectedRoute(child: TabletWidthPage(child: ProfileScreen())),
+    orderHistory: (_) => const _ProtectedRoute(
+      child: TabletWidthPage(child: OrderHistoryScreen()),
+    ),
+    orderDetails: (_) => const _ProtectedRoute(
+      child: TabletWidthPage(child: OrderDetailsScreen()),
+    ),
+    latestNews: (_) => const _ProtectedRoute(
+      child: TabletWidthPage(child: LatestNewsScreen()),
+    ),
+    notifications: (_) => const _ProtectedRoute(
+      child: TabletWidthPage(child: NotificationsScreen()),
+    ),
+    referAndEarn: (_) => const _ProtectedRoute(
+      child: TabletWidthPage(child: ReferAndEarnScreen()),
+    ),
   };
+
+  static String serviceDetailsPath(String productId) =>
+      '$services/${Uri.encodeComponent(productId)}';
+
+  static String orderDetailsPath(String orderId) =>
+      '$orders/${Uri.encodeComponent(orderId)}';
+
+  static Route<dynamic>? onGenerateRoute(RouteSettings settings) {
+    final uri = Uri.tryParse(settings.name ?? '');
+    if (uri == null) {
+      return null;
+    }
+
+    switch (uri.path) {
+      case splash:
+        return _materialRoute(settings, const SplashScreen());
+      case signIn:
+        return _materialRoute(settings, const SignInScreen());
+      case home:
+        return _materialRoute(
+          settings,
+          const _ProtectedRoute(child: HomeScreen()),
+        );
+      case productDetails:
+        return _materialRoute(
+          settings,
+          const _ProtectedRoute(
+            child: TabletWidthPage(child: ProductDetailsScreen()),
+          ),
+        );
+      case documents:
+        return _materialRoute(
+          settings,
+          const _ProtectedRoute(
+            child: TabletWidthPage(child: DocumentsScreen()),
+          ),
+        );
+      case contactUs:
+        return _materialRoute(
+          settings,
+          const _ProtectedRoute(
+            child: TabletWidthPage(child: ContactUsScreen()),
+          ),
+        );
+      case aboutUs:
+        return _materialRoute(
+          settings,
+          const _ProtectedRoute(child: TabletWidthPage(child: AboutUsScreen())),
+        );
+      case profile:
+        return _materialRoute(
+          settings,
+          const _ProtectedRoute(child: TabletWidthPage(child: ProfileScreen())),
+        );
+      case orderHistory:
+        return _materialRoute(
+          settings,
+          const _ProtectedRoute(
+            child: TabletWidthPage(child: OrderHistoryScreen()),
+          ),
+        );
+      case orderDetails:
+        return _materialRoute(
+          settings,
+          const _ProtectedRoute(
+            child: TabletWidthPage(child: OrderDetailsScreen()),
+          ),
+        );
+      case latestNews:
+        return _materialRoute(
+          settings,
+          const _ProtectedRoute(
+            child: TabletWidthPage(child: LatestNewsScreen()),
+          ),
+        );
+      case notifications:
+        return _materialRoute(
+          settings,
+          const _ProtectedRoute(
+            child: TabletWidthPage(child: NotificationsScreen()),
+          ),
+        );
+      case referAndEarn:
+        return _materialRoute(
+          settings,
+          const _ProtectedRoute(
+            child: TabletWidthPage(child: ReferAndEarnScreen()),
+          ),
+        );
+    }
+
+    if (uri.path == orders) {
+      return _materialRoute(
+        settings,
+        const _ProtectedRoute(
+          child: TabletWidthPage(child: OrderHistoryScreen()),
+        ),
+      );
+    }
+
+    if (uri.pathSegments.length == 2 && uri.pathSegments.first == 'orders') {
+      return _materialRoute(
+        settings,
+        _ProtectedRoute(
+          child: TabletWidthPage(
+            child: OrderDetailsScreen(orderId: uri.pathSegments.last),
+          ),
+        ),
+      );
+    }
+
+    if (uri.pathSegments.length == 2 &&
+        (uri.pathSegments.first == 'services' ||
+            uri.pathSegments.first == 'service')) {
+      return _materialRoute(
+        settings,
+        _ProtectedRoute(
+          child: TabletWidthPage(
+            child: ProductDetailsScreen(productId: uri.pathSegments.last),
+          ),
+        ),
+      );
+    }
+
+    return null;
+  }
+
+  static Route<dynamic> unknownRoute(RouteSettings settings) {
+    return _materialRoute(settings, const SplashScreen());
+  }
+
+  static Route<dynamic> _materialRoute(RouteSettings settings, Widget child) {
+    return adaptivePageRoute<dynamic>(
+      settings: settings,
+      builder: (_) => child,
+    );
+  }
 }
 
 class _ProtectedRoute extends StatelessWidget {

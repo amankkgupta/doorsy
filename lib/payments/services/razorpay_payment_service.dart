@@ -16,6 +16,7 @@ class RazorpayPaymentService {
     required String customerName,
     required String customerPhone,
     required String amount,
+    String? returnUrl,
   }) async {
     try {
       if (AppConstants.razorpayCreateOrder.trim().isEmpty) {
@@ -29,6 +30,8 @@ class RazorpayPaymentService {
           'customer_name': customerName,
           'customer_phone': customerPhone,
           'amount': double.parse(amount),
+          if (returnUrl != null && returnUrl.trim().isNotEmpty)
+            'return_url': returnUrl.trim(),
         },
       );
 
@@ -99,9 +102,7 @@ class RazorpayPaymentService {
           if (customerEmail != null && customerEmail.trim().isNotEmpty)
             'email': customerEmail.trim(),
         },
-        'theme': {
-          'color': '#0B6E8A',
-        },
+        'theme': {'color': '#0B6E8A'},
       };
 
       gateway.open(options);

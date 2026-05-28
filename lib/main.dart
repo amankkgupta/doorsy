@@ -11,6 +11,8 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:doorsy/app_routes.dart';
 import 'package:doorsy/app_theme.dart';
 import 'package:doorsy/providers.dart';
+import 'package:doorsy/shared/app_route_tracker.dart';
+import 'package:doorsy/shared/web_app_shell.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -28,6 +30,10 @@ Future<void> main() async {
   await Supabase.initialize(
     url: AppConstants.supaBaseUrl,
     anonKey: AppConstants.supaBaseAnonKey,
+    authOptions: const FlutterAuthClientOptions(
+      authFlowType: AuthFlowType.pkce,
+      detectSessionInUri: true,
+    ),
   );
 
   runApp(const MyApp());
@@ -89,7 +95,13 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
         theme: AppTheme.lightTheme,
         debugShowCheckedModeBanner: false,
         initialRoute: AppRoutes.splash,
-        routes: AppRoutes.routes,
+        onGenerateRoute: AppRoutes.onGenerateRoute,
+        onUnknownRoute: AppRoutes.unknownRoute,
+        navigatorKey: AppRouteTracker.navigatorKey,
+        navigatorObservers: [AppRouteTracker()],
+        builder: (context, child) {
+          return WebAppShell(child: child ?? const SizedBox.shrink());
+        },
       ),
     );
   }

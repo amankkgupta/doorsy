@@ -9,9 +9,11 @@ class PaymentGatewayConfig {
 
   static PaymentGatewayType _gateway = PaymentGatewayType.none;
   static bool _isChatSendingDisabled = false;
+  static bool _hasLoaded = false;
 
   static PaymentGatewayType get gateway => _gateway;
   static bool get isChatSendingDisabled => _isChatSendingDisabled;
+  static bool get hasLoaded => _hasLoaded;
   static bool get hasConfiguredGateway => _gateway != PaymentGatewayType.none;
 
   static bool get isCashfree => _gateway == PaymentGatewayType.cashfree;
@@ -53,10 +55,12 @@ class PaymentGatewayConfig {
           : chatFlagRaw.toString().trim().toLowerCase() == 'true';
 
       _isChatSendingDisabled = !chatFlag;
+      _hasLoaded = true;
     } catch (error) {
       AppLogger.log('Payment gateway flag load failed: $error');
       _gateway = PaymentGatewayType.none;
       _isChatSendingDisabled = false;
+      _hasLoaded = true;
     }
   }
 }
