@@ -302,13 +302,13 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             selectedIcon: Badge(
               isLabelVisible: shouldShowChatUnreadBadge,
               label: Text(viewModel.chatUnreadCount.toString()),
-              child: const FaIcon(FontAwesomeIcons.comment),
+              child: const Icon(Icons.chat_bubble_rounded),
             ),
             label: 'Chats',
           ),
           const NavigationDestination(
             icon: Icon(Icons.assignment_outlined),
-            selectedIcon: FaIcon(FontAwesomeIcons.clipboardList),
+            selectedIcon: Icon(Icons.assignment_rounded),
             label: 'Bookings',
           ),
           const NavigationDestination(
@@ -341,7 +341,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
               SystemNavigator.pop();
             }
           },
-          child: kIsWeb
+          child: kIsWeb &&
+                  MediaQuery.sizeOf(context).width > TabletWidthPage.maxWidth
               ? WebAppShell(
                   child: ColoredBox(
                     color: const Color(0xFFF4FAFC),
@@ -395,11 +396,14 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
                     return Scaffold(
                       body: tabStack,
-                      bottomNavigationBar: NavigationBar(
-                        height: 76,
-                        selectedIndex: viewModel.currentIndex,
-                        destinations: destinations,
-                        onDestinationSelected: selectDestination,
+                      bottomNavigationBar: SafeArea(
+                        top: false,
+                        child: NavigationBar(
+                          height: 76,
+                          selectedIndex: viewModel.currentIndex,
+                          destinations: destinations,
+                          onDestinationSelected: selectDestination,
+                        ),
                       ),
                     );
                   },

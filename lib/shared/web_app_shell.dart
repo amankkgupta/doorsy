@@ -11,9 +11,13 @@ class WebAppShell extends StatelessWidget {
 
   final Widget child;
 
+  static const double _compactWebMaxWidth = 760;
+
   @override
   Widget build(BuildContext context) {
-    if (!kIsWeb || _WebAppShellScope.maybeOf(context) != null) {
+    if (!kIsWeb ||
+        _WebAppShellScope.maybeOf(context) != null ||
+        _isCompactWeb(context)) {
       return child;
     }
 
@@ -129,6 +133,11 @@ class WebAppShell extends StatelessWidget {
 
   bool _shouldShowShell(String path) {
     return path != '/' && path != '/sign-in';
+  }
+
+  bool _isCompactWeb(BuildContext context) {
+    final width = MediaQuery.sizeOf(context).width;
+    return width <= _compactWebMaxWidth;
   }
 
   String _routePath(BuildContext context, String fallbackRouteName) {
