@@ -112,7 +112,7 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
       productId: normalizedProductId,
       title: 'Service',
       description: 'Book this service online.',
-      icon: Icons.design_services_outlined,
+      icon: FontAwesomeIcons.penRuler,
       colors: const [AppTheme.seedColor, AppTheme.splashLight],
     );
   }
@@ -140,7 +140,7 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
           description: productNameHindi.isEmpty
               ? 'Book this service online.'
               : productNameHindi,
-          icon: _service?.icon ?? Icons.design_services_outlined,
+          icon: _service?.icon ?? FontAwesomeIcons.penRuler,
           colors:
               _service?.colors ??
               const [AppTheme.seedColor, AppTheme.splashLight],
@@ -1079,7 +1079,7 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
                                 criteria.length,
                                 (index) => _DocumentTile(
                                   title: criteria[index],
-                                  icon: Icons.info_outline_rounded,
+                                  icon: FontAwesomeIcons.circleInfo,
                                   isLast: index == criteria.length - 1,
                                 ),
                               ),
@@ -1214,12 +1214,12 @@ class _PendingOrderPayload {
 class _DocumentTile extends StatelessWidget {
   const _DocumentTile({
     required this.title,
-    this.icon = Icons.description_outlined,
+    this.icon = FontAwesomeIcons.fileLines,
     this.isLast = false,
   });
 
   final String title;
-  final IconData icon;
+  final FaIconData icon;
   final bool isLast;
 
   @override
@@ -1234,7 +1234,7 @@ class _DocumentTile extends StatelessWidget {
       ),
       child: Row(
         children: [
-          Icon(icon, color: AppTheme.seedColor, size: 22),
+          FaIcon(icon, color: AppTheme.seedColor, size: 22),
           const SizedBox(width: 12),
           Expanded(
             child: Text(

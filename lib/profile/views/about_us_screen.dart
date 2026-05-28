@@ -3,6 +3,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import 'package:doorsy/app_constants.dart';
 import 'package:doorsy/app_theme.dart';
+import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 
 class AboutUsScreen extends StatelessWidget {
   const AboutUsScreen({super.key});
@@ -85,7 +86,7 @@ class AboutUsScreen extends StatelessWidget {
                 const SizedBox(height: 10),
                 _ContactActionTile(
                   title: 'Connect on WhatsApp',
-                  icon: Icons.support_agent_rounded,
+                  icon: FontAwesomeIcons.headset,
                   onTap: () => _openWhatsApp(context),
                 ),
                 const SizedBox(height: 10),
@@ -110,7 +111,7 @@ class _ContactActionTile extends StatelessWidget {
   });
 
   final String title;
-  final IconData icon;
+  final FaIconData icon;
   final VoidCallback onTap;
 
   @override
@@ -132,7 +133,7 @@ class _ContactActionTile extends StatelessWidget {
           child: Row(
             children: [
               const SizedBox(width: 4),
-              Icon(icon, color: AppTheme.primaryTextColor, size: 24),
+              FaIcon(icon, color: AppTheme.primaryTextColor, size: 24),
               const SizedBox(width: 16),
               Expanded(
                 child: Text(

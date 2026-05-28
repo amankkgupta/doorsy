@@ -1,3 +1,4 @@
+import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -209,7 +210,7 @@ class HomeViewModel extends ChangeNotifier {
           productId: (item['product_id'] ?? '').toString(),
           title: (item['product_name'] ?? 'Service').toString(),
           description: (item['product_name_hindi'] ?? '').toString(),
-          icon: Icons.receipt_long_rounded,
+          icon: FontAwesomeIcons.receipt,
           colors: colors,
         );
       }, growable: false);
@@ -225,7 +226,7 @@ class HomeViewModel extends ChangeNotifier {
             productId: (item['product_id'] ?? '').toString(),
             title: (item['product_name'] ?? 'Service').toString(),
             description: (item['product_name_hindi'] ?? '').toString(),
-            icon: Icons.receipt_long_rounded,
+            icon: FontAwesomeIcons.receipt,
             colors: colors,
           );
         },

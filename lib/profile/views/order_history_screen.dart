@@ -40,10 +40,7 @@ class OrderHistoryScreen extends StatelessWidget {
               ),
             ),
             const Expanded(
-              child: OrdersTab(
-                showHeader: false,
-                wrapInSafeArea: false,
-              ),
+              child: OrdersTab(showHeader: false, wrapInSafeArea: false),
             ),
           ],
         ),

@@ -1,3 +1,4 @@
+import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -57,7 +58,7 @@ class _ExpertCategoryScreenState extends State<ExpertCategoryScreen> {
           productId: (item['product_id'] ?? '').toString(),
           title: (item['product_name'] ?? 'Service').toString(),
           description: (item['product_name_hindi'] ?? '').toString(),
-          icon: Icons.receipt_long_rounded,
+          icon: FontAwesomeIcons.receipt,
           colors: colors,
         );
       }, growable: false);

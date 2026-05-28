@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 
 class ServiceItem {
   const ServiceItem({
@@ -12,6 +13,6 @@ class ServiceItem {
   final String productId;
   final String title;
   final String description;
-  final IconData icon;
+  final FaIconData icon;
   final List<Color> colors;
 }

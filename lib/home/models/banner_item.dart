@@ -1,8 +1,5 @@
 class BannerItem {
-  const BannerItem({
-    required this.imageUrl,
-    required this.launchUrl,
-  });
+  const BannerItem({required this.imageUrl, required this.launchUrl});
 
   final String imageUrl;
   final String launchUrl;

@@ -302,13 +302,13 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             selectedIcon: Badge(
               isLabelVisible: shouldShowChatUnreadBadge,
               label: Text(viewModel.chatUnreadCount.toString()),
-              child: const Icon(Icons.chat_bubble_rounded),
+              child: const FaIcon(FontAwesomeIcons.comment),
             ),
             label: 'Chats',
           ),
           const NavigationDestination(
             icon: Icon(Icons.assignment_outlined),
-            selectedIcon: Icon(Icons.assignment_rounded),
+            selectedIcon: FaIcon(FontAwesomeIcons.clipboardList),
             label: 'Bookings',
           ),
           const NavigationDestination(
@@ -803,8 +803,8 @@ class _HomeBannerCarouselState extends State<_HomeBannerCarousel> {
                             return Container(
                               color: const Color(0xFFEAF5F9),
                               alignment: Alignment.center,
-                              child: const Icon(
-                                Icons.image_outlined,
+                              child: const FaIcon(
+                                FontAwesomeIcons.image,
                                 color: AppTheme.seedColor,
                                 size: 42,
                               ),
@@ -971,7 +971,7 @@ class _ExpertCategoryIcon extends StatelessWidget {
         uri != null && (uri.scheme == 'http' || uri.scheme == 'https');
 
     if (!hasNetworkIcon) {
-      return const Icon(
+      return const FaIcon(
         FontAwesomeIcons.userTie,
         color: Colors.white,
         size: 24,
@@ -984,7 +984,7 @@ class _ExpertCategoryIcon extends StatelessWidget {
       height: 28,
       fit: BoxFit.contain,
       errorBuilder: (context, error, stackTrace) {
-        return const Icon(
+        return const FaIcon(
           FontAwesomeIcons.userTie,
           color: Colors.white,
           size: 24,
@@ -1256,7 +1256,7 @@ class InfoTab extends StatelessWidget {
 
   final String title;
   final String subtitle;
-  final IconData icon;
+  final FaIconData icon;
 
   @override
   Widget build(BuildContext context) {
@@ -1292,7 +1292,7 @@ class InfoTab extends StatelessWidget {
                       end: Alignment.bottomRight,
                     ),
                   ),
-                  child: Icon(icon, color: Colors.white, size: 38),
+                  child: FaIcon(icon, color: Colors.white, size: 38),
                 ),
                 const SizedBox(height: 18),
                 Text(
@@ -1437,7 +1437,7 @@ class _SupportTabState extends State<SupportTab>
         productId: productId,
         title: title,
         description: description,
-        icon: Icons.payments_outlined,
+        icon: FontAwesomeIcons.moneyBill,
         colors: const [AppTheme.seedColor, AppTheme.splashLight],
       ),
       applicantName: (order['applicant_name'] ?? '').toString(),
@@ -2285,7 +2285,7 @@ class _SupportTabState extends State<SupportTab>
       return const InfoTab(
         title: 'Requests',
         subtitle: 'Sign in to view and upload pending requirements.',
-        icon: Icons.dashboard_rounded,
+        icon: FontAwesomeIcons.borderAll,
       );
     }
 
@@ -2643,7 +2643,7 @@ class _ChatTabState extends State<ChatTab> {
       return const InfoTab(
         title: 'Chat',
         subtitle: 'Sign in to view and send messages.',
-        icon: Icons.chat_bubble_rounded,
+        icon: FontAwesomeIcons.comment,
       );
     }
 
@@ -3455,8 +3455,8 @@ class _ChatConversationScreenState extends State<ChatConversationScreen>
                       children: [
                         Padding(
                           padding: EdgeInsets.only(top: 2),
-                          child: Icon(
-                            Icons.info_outline_rounded,
+                          child: FaIcon(
+                            FontAwesomeIcons.circleInfo,
                             color: Color(0xFFB56A00),
                             size: 20,
                           ),
@@ -3920,7 +3920,7 @@ class _OrdersTabState extends State<OrdersTab>
       return const InfoTab(
         title: 'Bookings',
         subtitle: 'Sign in to view your bookings.',
-        icon: Icons.assignment_rounded,
+        icon: FontAwesomeIcons.clipboardList,
       );
     }
 

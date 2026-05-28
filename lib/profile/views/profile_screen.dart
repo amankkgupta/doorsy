@@ -32,9 +32,7 @@ class ProfileScreen extends StatelessWidget {
                 ],
               ),
             ),
-            Expanded(
-              child: ProfileTab(),
-            ),
+            Expanded(child: ProfileTab()),
           ],
         ),
       ),

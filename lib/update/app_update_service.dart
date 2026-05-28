@@ -47,11 +47,8 @@ class AppUpdateService {
       final isForceUpdate = forceUpdateRaw is bool
           ? forceUpdateRaw
           : forceUpdateRaw.toString().trim().toLowerCase() == 'true';
-      final isUpdateAvailable = _compareVersions(
-            latestVersion,
-            currentVersion,
-          ) >
-          0;
+      final isUpdateAvailable =
+          _compareVersions(latestVersion, currentVersion) > 0;
 
       return AppUpdateInfo(
         isUpdateAvailable: isUpdateAvailable,

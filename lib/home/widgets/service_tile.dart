@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import 'package:doorsy/app_routes.dart';
 import 'package:doorsy/app_theme.dart';
+import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 import 'package:doorsy/home/models/service_item.dart';
 
 class ServiceTile extends StatelessWidget {
@@ -65,7 +66,7 @@ class ServiceTile extends StatelessWidget {
                         ),
                       ),
                       Center(
-                        child: Icon(
+                        child: FaIcon(
                           service.icon,
                           color: Colors.white,
                           size: 26,

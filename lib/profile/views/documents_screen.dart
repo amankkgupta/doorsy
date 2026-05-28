@@ -10,6 +10,7 @@ import 'package:doorsy/shared/adaptive_page_route.dart';
 import 'package:doorsy/shared/platform_file_reader.dart';
 import 'package:doorsy/shared/refresh_debounce_mixin.dart';
 import 'package:doorsy/shared/tablet_width_page.dart';
+import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 
 class DocumentsScreen extends StatefulWidget {
   const DocumentsScreen({
@@ -215,12 +216,12 @@ class _DocumentsScreenState extends State<DocumentsScreen>
     return (document['type'] ?? '').toString().toLowerCase() == 'text';
   }
 
-  IconData _documentTypeIcon(Map<String, dynamic> document) {
+  FaIconData _documentTypeIcon(Map<String, dynamic> document) {
     if (_isImageDocument(document)) {
-      return Icons.image_outlined;
+      return FontAwesomeIcons.image;
     }
 
-    return Icons.article_outlined;
+    return FontAwesomeIcons.newspaper;
   }
 
   Future<String> _resolveDocumentUrl(String value) async {
@@ -1011,7 +1012,7 @@ class _DocumentsScreenState extends State<DocumentsScreen>
                                     ),
                                     borderRadius: BorderRadius.circular(14),
                                   ),
-                                  child: Icon(
+                                  child: FaIcon(
                                     documentIcon,
                                     color: AppTheme.seedColor,
                                     size: 22,

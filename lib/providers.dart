@@ -6,11 +6,7 @@ import 'package:doorsy/home/viewmodels/home_view_model.dart';
 
 class AppProviders {
   static List<SingleChildWidget> get providers => [
-        ChangeNotifierProvider<AuthViewModel>(
-          create: (_) => AuthViewModel(),
-        ),
-        ChangeNotifierProvider<HomeViewModel>(
-          create: (_) => HomeViewModel(),
-        ),
-      ];
+    ChangeNotifierProvider<AuthViewModel>(create: (_) => AuthViewModel()),
+    ChangeNotifierProvider<HomeViewModel>(create: (_) => HomeViewModel()),
+  ];
 }
