@@ -36,8 +36,11 @@ class AppRoutes {
   static const referAndEarn = '/refer-and-earn';
 
   static Map<String, WidgetBuilder> get routes => {
-    splash: (_) => const SplashScreen(),
-    signIn: (_) => const SignInScreen(),
+    splash: (_) => const _PublicRoute(
+      child: SplashScreen(),
+      showWhileInitializing: true,
+    ),
+    signIn: (_) => const _PublicRoute(child: SignInScreen()),
     home: (_) => const _ProtectedRoute(child: HomeScreen()),
     productDetails: (_) => const _ProtectedRoute(
       child: TabletWidthPage(child: ProductDetailsScreen()),
@@ -81,9 +84,15 @@ class AppRoutes {
 
     switch (uri.path) {
       case splash:
-        return _materialRoute(settings, const SplashScreen());
+        return _materialRoute(
+          settings,
+          const _PublicRoute(
+            child: SplashScreen(),
+            showWhileInitializing: true,
+          ),
+        );
       case signIn:
-        return _materialRoute(settings, const SignInScreen());
+        return _materialRoute(settings, const _PublicRoute(child: SignInScreen()));
       case home:
         return _materialRoute(
           settings,
@@ -194,7 +203,13 @@ class AppRoutes {
   }
 
   static Route<dynamic> unknownRoute(RouteSettings settings) {
-    return _materialRoute(settings, const SplashScreen());
+    return _materialRoute(
+      settings,
+      const _PublicRoute(
+        child: SplashScreen(),
+        showWhileInitializing: true,
+      ),
+    );
   }
 
   static Route<dynamic> _materialRoute(RouteSettings settings, Widget child) {
@@ -202,6 +217,61 @@ class AppRoutes {
       settings: settings,
       builder: (_) => child,
     );
+  }
+}
+
+class _PublicRoute extends StatefulWidget {
+  const _PublicRoute({required this.child, this.showWhileInitializing = false});
+
+  final Widget child;
+  final bool showWhileInitializing;
+
+  @override
+  State<_PublicRoute> createState() => _PublicRouteState();
+}
+
+class _PublicRouteState extends State<_PublicRoute> {
+  bool _didRedirect = false;
+
+  @override
+  Widget build(BuildContext context) {
+    return Consumer<AuthViewModel>(
+      builder: (context, authViewModel, _) {
+        if (authViewModel.isInitializing) {
+          return widget.showWhileInitializing
+              ? widget.child
+              : const _AuthLoadingScreen();
+        }
+
+        if (authViewModel.isLoggedIn) {
+          if (!_didRedirect) {
+            _didRedirect = true;
+            WidgetsBinding.instance.addPostFrameCallback((_) {
+              if (!mounted) {
+                return;
+              }
+
+              Navigator.of(context).pushNamedAndRemoveUntil(
+                AppRoutes.home,
+                (route) => false,
+              );
+            });
+          }
+          return const _AuthLoadingScreen();
+        }
+
+        return widget.child;
+      },
+    );
+  }
+}
+
+class _AuthLoadingScreen extends StatelessWidget {
+  const _AuthLoadingScreen();
+
+  @override
+  Widget build(BuildContext context) {
+    return const Scaffold(body: Center(child: CircularProgressIndicator()));
   }
 }
 
@@ -228,11 +298,3 @@ class _ProtectedRoute extends StatelessWidget {
   }
 }
 
-class _AuthLoadingScreen extends StatelessWidget {
-  const _AuthLoadingScreen();
-
-  @override
-  Widget build(BuildContext context) {
-    return const Scaffold(body: Center(child: CircularProgressIndicator()));
-  }
-}

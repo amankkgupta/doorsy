@@ -17,22 +17,41 @@ class SplashScreen extends StatefulWidget {
 
 class _SplashScreenState extends State<SplashScreen> {
   Timer? _timer;
+  bool _canNavigate = false;
+  bool _hasNavigated = false;
 
   @override
   void initState() {
     super.initState();
     _timer = Timer(const Duration(seconds: 2), () {
+      _canNavigate = true;
       if (!mounted) {
         return;
       }
 
-      final authViewModel = context.read<AuthViewModel>();
-      final nextRoute = authViewModel.isLoggedIn
-          ? AppRoutes.home
-          : AppRoutes.signIn;
-
-      Navigator.pushReplacementNamed(context, nextRoute);
+      _attemptNavigation();
     });
+  }
+
+  void _attemptNavigation() {
+    if (_hasNavigated || !_canNavigate) {
+      return;
+    }
+
+    final authViewModel = context.read<AuthViewModel>();
+    if (authViewModel.isInitializing) {
+      return;
+    }
+
+    _hasNavigated = true;
+    final nextRoute = authViewModel.isLoggedIn
+        ? AppRoutes.home
+        : AppRoutes.signIn;
+
+    Navigator.of(context).pushNamedAndRemoveUntil(
+      nextRoute,
+      (route) => false,
+    );
   }
 
   @override
@@ -43,6 +62,17 @@ class _SplashScreenState extends State<SplashScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final authViewModel = context.watch<AuthViewModel>();
+    if (_canNavigate && !authViewModel.isInitializing) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) {
+          return;
+        }
+
+        _attemptNavigation();
+      });
+    }
+
     return Scaffold(
       body: Container(
         decoration: const BoxDecoration(
