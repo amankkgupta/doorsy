@@ -32,9 +32,6 @@ type VerifyPayload = {
   payment_id?: string;
   signature?: string;
   app_order_id?: string;
-  payment_link_id?: string;
-  payment_link_reference_id?: string;
-  payment_link_status?: string;
 };
 
 type SupabaseClientLike = {
@@ -56,16 +53,10 @@ Deno.serve(async (req) => {
       payment_id,
       signature,
       app_order_id,
-      payment_link_id,
-      payment_link_reference_id,
-      payment_link_status,
     } =
       (await req.json()) as VerifyPayload;
 
-    const isPaymentLinkVerification =
-      Boolean(payment_link_id && payment_link_reference_id && payment_link_status);
-
-    if (!payment_id || !signature || (!order_id && !isPaymentLinkVerification)) {
+    if (!order_id || !payment_id || !signature) {
       return new Response(
         JSON.stringify({ error: "Missing required fields." }),
         {
@@ -88,11 +79,10 @@ Deno.serve(async (req) => {
       );
     }
 
-    const signaturePayload = isPaymentLinkVerification
-      ? `${payment_link_id}|${payment_link_reference_id}|${payment_link_status}|${payment_id}`
-      : `${order_id}|${payment_id}`;
-
-    const expectedSignature = await hmacSha256(signaturePayload, keySecret);
+    const expectedSignature = await hmacSha256(
+      `${order_id}|${payment_id}`,
+      keySecret,
+    );
 
     if (expectedSignature != signature) {
       return new Response(
@@ -127,7 +117,7 @@ Deno.serve(async (req) => {
       paymentData.status === "captured" ||
       paymentData.status === "authorized";
     const resolvedAppOrderId =
-      app_order_id ?? payment_link_reference_id ?? asString(paymentData.notes?.app_order_id);
+      app_order_id ?? asString(paymentData.notes?.app_order_id);
 
     if (paid && resolvedAppOrderId.trim().length > 0) {
       await updateAppPaymentRecord(resolvedAppOrderId, payment_id);

@@ -10,7 +10,6 @@ type CreateOrderPayload = {
   customer_name?: string;
   customer_phone?: string;
   amount?: number;
-  return_url?: string;
   app_order_id?: string;
 };
 
@@ -26,7 +25,6 @@ Deno.serve(async (req) => {
       customer_name,
       customer_phone,
       amount,
-      return_url,
       app_order_id,
     } = body;
     const orderId = `${crypto.randomUUID()}`;
@@ -71,43 +69,6 @@ Deno.serve(async (req) => {
       return jsonResponse(orderData, orderResponse.status);
     }
 
-    let paymentLinkUrl: string | undefined;
-    if (return_url && return_url.trim().length > 0) {
-      const paymentLinkResponse = await fetch(
-        "https://api.razorpay.com/v1/payment_links",
-        {
-          method: "POST",
-          headers: {
-            Authorization: authHeader,
-            "Content-Type": "application/json",
-          },
-          body: JSON.stringify({
-            amount: amountPaise,
-            currency: "INR",
-            description: "Service payment",
-            customer: {
-              name: customer_name,
-              contact: customer_phone,
-            },
-            notify: { sms: true, email: false },
-            reference_id: app_order_id && app_order_id.trim().length > 0
-              ? app_order_id
-              : orderData.id,
-            notes,
-            callback_url: return_url,
-            callback_method: "get",
-          }),
-        },
-      );
-
-      const paymentLinkData = await paymentLinkResponse.json();
-      if (!paymentLinkResponse.ok) {
-        return jsonResponse(paymentLinkData, paymentLinkResponse.status);
-      }
-
-      paymentLinkUrl = (paymentLinkData.short_url ?? "").toString();
-    }
-
     return jsonResponse({
       order_id: orderData.id,
       key: keyId,
@@ -115,8 +76,6 @@ Deno.serve(async (req) => {
       currency: orderData.currency,
       name: "Doorsy",
       description: "Service payment",
-      payment_link: paymentLinkUrl,
-      checkout_url: paymentLinkUrl,
       app_order_id,
     });
   } catch (error) {

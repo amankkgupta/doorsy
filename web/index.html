@@ -118,6 +118,57 @@
     <img src="favicon.png" alt="Doorsy">
   </div>
   <script>
+    window.doorsyLoadRazorpayCheckout = function () {
+      if (window.Razorpay) {
+        return Promise.resolve();
+      }
+
+      return new Promise(function (resolve, reject) {
+        var existingScript = document.querySelector('script[data-razorpay-checkout]');
+        if (existingScript) {
+          existingScript.addEventListener('load', resolve, { once: true });
+          existingScript.addEventListener('error', function () {
+            reject(new Error('Unable to load Razorpay checkout.'));
+          }, { once: true });
+          return;
+        }
+
+        var script = document.createElement('script');
+        script.src = 'https://checkout.razorpay.com/v1/checkout.js';
+        script.async = true;
+        script.dataset.razorpayCheckout = 'true';
+        script.onload = resolve;
+        script.onerror = function () {
+          reject(new Error('Unable to load Razorpay checkout.'));
+        };
+        document.head.appendChild(script);
+      });
+    };
+
+    window.doorsyOpenRazorpayCheckout = function (options) {
+      return window.doorsyLoadRazorpayCheckout().then(function () {
+        return new Promise(function (resolve, reject) {
+          var checkoutOptions = Object.assign({}, options, {
+            handler: resolve,
+            modal: {
+              ondismiss: function () {
+                reject(new Error('Payment was cancelled.'));
+              }
+            }
+          });
+          checkoutOptions.retry = Object.assign({ enabled: false }, options.retry || {});
+
+          var checkout = new window.Razorpay(checkoutOptions);
+          checkout.on('payment.failed', function (response) {
+            reject(new Error(response.error && response.error.description
+              ? response.error.description
+              : 'Payment failed.'));
+          });
+          checkout.open();
+        });
+      });
+    };
+
     window.addEventListener('flutter-first-frame', function () {
       var loader = document.getElementById('app-loader');
       if (!loader) {

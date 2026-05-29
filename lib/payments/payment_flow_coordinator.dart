@@ -119,24 +119,29 @@ class PaymentFlowCoordinator<TPending> {
         throw Exception('Payment gateway is not configured right now.');
       }
 
-      final amountText = payableAmount.toStringAsFixed(2);
-      final returnUrl = kIsWeb ? _webPaymentReturnUrl() : null;
-
       if (PaymentGatewayConfig.isRazorpay) {
+        final amountText = payableAmount.toStringAsFixed(2);
         final paymentSession = await RazorpayPaymentService.createOrderSession(
           customerId: userId,
           customerName: applicantName,
           customerPhone: phone,
           amount: amountText,
-          returnUrl: returnUrl,
           appOrderId: appOrderId,
         );
 
         _pendingSetter(await createPendingPayment(paymentSession.orderId));
 
         if (kIsWeb) {
-          await _openWebCheckout(paymentSession.checkoutUrl);
-          paymentFlowLoading.value = false;
+          final response = await RazorpayPaymentService.openWebCheckout(
+            session: paymentSession,
+            customerName: applicantName,
+            customerPhone: phone,
+            customerEmail: customerEmail,
+          );
+          await _verifyRazorpayPayment(
+            paymentId: response['payment_id'] ?? '',
+            signature: response['signature'] ?? '',
+          );
           return;
         }
 
@@ -149,6 +154,8 @@ class PaymentFlowCoordinator<TPending> {
         return;
       }
 
+      final amountText = payableAmount.toStringAsFixed(2);
+      final returnUrl = kIsWeb ? _webPaymentReturnUrl() : null;
       final paymentSession = await CashfreePaymentService.createOrderSession(
         customerId: userId,
         customerName: applicantName,
@@ -252,6 +259,16 @@ class PaymentFlowCoordinator<TPending> {
   Future<void> _onRazorpayPaymentSuccess(
     PaymentSuccessResponse response,
   ) async {
+    await _verifyRazorpayPayment(
+      paymentId: response.paymentId ?? '',
+      signature: response.signature ?? '',
+    );
+  }
+
+  Future<void> _verifyRazorpayPayment({
+    required String paymentId,
+    required String signature,
+  }) async {
     final pendingPayment = _pendingGetter();
     final gatewayOrderId = pendingPayment == null
         ? null
@@ -265,8 +282,8 @@ class PaymentFlowCoordinator<TPending> {
     try {
       final orderStatus = await RazorpayPaymentService.verifyOrder(
         orderId: gatewayOrderId,
-        paymentId: response.paymentId ?? '',
-        signature: response.signature ?? '',
+        paymentId: paymentId,
+        signature: signature,
       );
 
       if (orderStatus.toLowerCase() != 'paid') {
@@ -274,10 +291,7 @@ class PaymentFlowCoordinator<TPending> {
         return;
       }
 
-      await _onPaymentConfirmed(
-        pendingPayment,
-        response.paymentId ?? gatewayOrderId,
-      );
+      await _onPaymentConfirmed(pendingPayment, paymentId);
       _pendingSetter(null);
       await _showSuccessStatus();
     } catch (error) {

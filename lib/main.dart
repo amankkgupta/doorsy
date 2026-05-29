@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:doorsy/app_constants.dart';
 import 'package:doorsy/notifications/notification_service.dart';
 import 'package:doorsy/payments/payment_gateway_config.dart';
-import 'package:doorsy/payments/razorpay_web_return_handler.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
@@ -101,9 +100,7 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
         navigatorKey: AppRouteTracker.navigatorKey,
         navigatorObservers: [AppRouteTracker()],
         builder: (context, child) {
-          return RazorpayWebReturnHandler(
-            child: WebAppShell(child: child ?? const SizedBox.shrink()),
-          );
+          return WebAppShell(child: child ?? const SizedBox.shrink());
         },
       ),
     );
