@@ -537,13 +537,9 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
   Future<void> _startPaidCheckout({
     required String orderId,
     required String userId,
-    required ServiceItem service,
     required String applicantName,
     required String phone,
-    required bool isMine,
-    required String? supportPhone,
     required num payableAmount,
-    required List<Object?> selectedDocumentIds,
   }) async {
     if (mounted) {
       setState(() {
@@ -673,21 +669,14 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
                   required userId,
                   required applicantName,
                   required phone,
-                  required isMine,
-                  required supportPhone,
                   required payableAmount,
-                  required selectedDocumentIds,
                 }) {
                   return _startPaidCheckout(
                     orderId: orderId,
                     userId: userId,
-                    service: service,
                     applicantName: applicantName,
                     phone: phone,
-                    isMine: isMine,
-                    supportPhone: supportPhone,
                     payableAmount: payableAmount,
-                    selectedDocumentIds: selectedDocumentIds,
                   );
                 },
             onPaymentSkipped: () {
@@ -961,7 +950,7 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
                                   ),
                                 ),
                               Text(
-                                hasRange ? rangeText! : amountText,
+                                hasRange ? rangeText : amountText,
                                 style: const TextStyle(
                                   color: AppTheme.primaryTextColor,
                                   fontSize: 18,

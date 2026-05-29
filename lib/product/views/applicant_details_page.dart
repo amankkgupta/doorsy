@@ -66,7 +66,7 @@ class _ApplicantDetailsScreenState extends State<ApplicantDetailsScreen> {
   String? _errorMessage;
   String _phoneNumber = '';
   String _supportPhoneNumber = '';
-  bool _isMine = true;
+  final bool _isMine = true;
   bool _hasAgreedToShareDocuments = false;
   Map<String, Map<String, dynamic>> _selectedDocumentsByRequirement = const {};
   DateTime? _selectedTimeSlot;
@@ -527,7 +527,6 @@ class _ApplicantDetailsScreenState extends State<ApplicantDetailsScreen> {
               supportPhone: _isMine ? null : trimmedSupportPhone,
               totalChargeText: widget.totalChargeText,
               totalChargeValue: widget.totalChargeValue,
-              selectedDocumentIds: _selectedDocumentIds,
               paymentFlowLoading: widget.paymentFlowLoading,
               startPaidCheckout: widget.startPaidCheckout,
             ),

@@ -341,7 +341,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
               SystemNavigator.pop();
             }
           },
-          child: kIsWeb &&
+          child:
+              kIsWeb &&
                   MediaQuery.sizeOf(context).width > TabletWidthPage.maxWidth
               ? WebAppShell(
                   child: ColoredBox(
@@ -1597,10 +1598,7 @@ class _SupportTabState extends State<SupportTab>
     required String userId,
     required String applicantName,
     required String phone,
-    required bool isMine,
-    required String? supportPhone,
     required num payableAmount,
-    required List<Object?> selectedDocumentIds,
   }) async {
     final pendingPayment = _pendingRequirementPayment;
     if (pendingPayment == null) {
@@ -1954,7 +1952,6 @@ class _SupportTabState extends State<SupportTab>
                 supportPhone: paymentContext.supportPhone,
                 totalChargeText: paymentContext.totalChargeText,
                 totalChargeValue: paymentContext.totalChargeValue,
-                selectedDocumentIds: const [],
                 paymentFlowLoading: _requirementPaymentFlowLoading,
                 startPaidCheckout: _startRequirementPaidCheckout,
               ),

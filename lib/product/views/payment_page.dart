@@ -17,7 +17,6 @@ class PaymentSummaryScreen extends StatefulWidget {
     required this.supportPhone,
     required this.totalChargeText,
     required this.totalChargeValue,
-    required this.selectedDocumentIds,
     required this.paymentFlowLoading,
     required this.startPaidCheckout,
   });
@@ -30,7 +29,6 @@ class PaymentSummaryScreen extends StatefulWidget {
   final String? supportPhone;
   final String totalChargeText;
   final num totalChargeValue;
-  final List<Object?> selectedDocumentIds;
   final ValueNotifier<bool> paymentFlowLoading;
   final StartPaidCheckoutCallback startPaidCheckout;
 
@@ -213,10 +211,7 @@ class _PaymentSummaryScreenState extends State<PaymentSummaryScreen> {
         userId: userId,
         applicantName: widget.applicantName,
         phone: widget.phone,
-        isMine: widget.isMine,
-        supportPhone: widget.supportPhone,
         payableAmount: _payableAmount,
-        selectedDocumentIds: widget.selectedDocumentIds,
       );
     } catch (error) {
       AppLogger.log('Payment start failed from summary screen: $error');

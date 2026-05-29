@@ -26,8 +26,5 @@ typedef StartPaidCheckoutCallback =
       required String userId,
       required String applicantName,
       required String phone,
-      required bool isMine,
-      required String? supportPhone,
       required num payableAmount,
-      required List<Object?> selectedDocumentIds,
     });
