@@ -44,6 +44,12 @@ Deno.serve(async (req) => {
 
     const authHeader = `Basic ${btoa(`${keyId}:${keySecret}`)}`;
     const amountPaise = Math.round(Number(amount) * 100);
+    const notes = {
+      customer_id,
+      customer_name,
+      customer_phone,
+      ...(app_order_id ? { app_order_id } : {}),
+    };
 
     const orderResponse = await fetch("https://api.razorpay.com/v1/orders", {
       method: "POST",
@@ -55,12 +61,7 @@ Deno.serve(async (req) => {
         amount: amountPaise,
         currency: "INR",
         receipt: `${orderId}`,
-        notes: {
-          customer_id,
-          customer_name,
-          customer_phone,
-          if (app_order_id) app_order_id,
-        },
+        notes,
       }),
     });
 
@@ -89,15 +90,10 @@ Deno.serve(async (req) => {
               contact: customer_phone,
             },
             notify: { sms: true, email: false },
-            reference_id: app_order_id?.trim().isNotEmpty == true
+            reference_id: app_order_id && app_order_id.trim().length > 0
               ? app_order_id
               : orderData.id,
-            notes: {
-              customer_id,
-              customer_name,
-              customer_phone,
-              if (app_order_id) app_order_id,
-            },
+            notes,
             callback_url: return_url,
             callback_method: "get",
           }),

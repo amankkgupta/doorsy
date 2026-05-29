@@ -85,6 +85,54 @@ class RazorpayPaymentService {
     }
   }
 
+  static Future<Map<String, dynamic>> verifyWebPaymentReturn(Uri uri) async {
+    try {
+      if (AppConstants.razorpayVerifyOrder.trim().isEmpty) {
+        throw Exception('Razorpay verify order function is not configured.');
+      }
+
+      final query = uri.queryParameters;
+      final paymentId = (query['razorpay_payment_id'] ?? '').trim();
+      final signature = (query['razorpay_signature'] ?? '').trim();
+      final paymentLinkId = (query['razorpay_payment_link_id'] ?? '').trim();
+      final paymentLinkReferenceId =
+          (query['razorpay_payment_link_reference_id'] ?? '').trim();
+      final paymentLinkStatus = (query['razorpay_payment_link_status'] ?? '')
+          .trim();
+
+      if (paymentId.isEmpty ||
+          signature.isEmpty ||
+          paymentLinkId.isEmpty ||
+          paymentLinkReferenceId.isEmpty ||
+          paymentLinkStatus.isEmpty) {
+        throw Exception('Razorpay payment return is missing required fields.');
+      }
+
+      final response = await _client.functions.invoke(
+        AppConstants.razorpayVerifyOrder,
+        body: {
+          'payment_id': paymentId,
+          'signature': signature,
+          'payment_link_id': paymentLinkId,
+          'payment_link_reference_id': paymentLinkReferenceId,
+          'payment_link_status': paymentLinkStatus,
+          'app_order_id': paymentLinkReferenceId,
+        },
+      );
+
+      AppLogger.log(response.data.toString());
+
+      if (response.status != 200 && response.status != 201) {
+        throw Exception('Unable to verify Razorpay payment.');
+      }
+
+      return Map<String, dynamic>.from(response.data as Map);
+    } catch (error) {
+      AppLogger.log('Razorpay verifyWebPaymentReturn failed: $error');
+      rethrow;
+    }
+  }
+
   static Future<void> openCheckout({
     required RazorpayOrderSession session,
     required String customerName,

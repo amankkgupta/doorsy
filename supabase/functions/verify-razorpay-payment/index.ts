@@ -1,3 +1,5 @@
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.4";
+
 export const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers":
@@ -30,6 +32,17 @@ type VerifyPayload = {
   payment_id?: string;
   signature?: string;
   app_order_id?: string;
+  payment_link_id?: string;
+  payment_link_reference_id?: string;
+  payment_link_status?: string;
+};
+
+type SupabaseClientLike = {
+  from: (table: string) => {
+    update: (values: Record<string, unknown>) => {
+      eq: (column: string, value: string) => Promise<unknown>;
+    };
+  };
 };
 
 Deno.serve(async (req) => {
@@ -38,10 +51,21 @@ Deno.serve(async (req) => {
   }
 
   try {
-    const { order_id, payment_id, signature, app_order_id } =
+    const {
+      order_id,
+      payment_id,
+      signature,
+      app_order_id,
+      payment_link_id,
+      payment_link_reference_id,
+      payment_link_status,
+    } =
       (await req.json()) as VerifyPayload;
 
-    if (!order_id || !payment_id || !signature) {
+    const isPaymentLinkVerification =
+      Boolean(payment_link_id && payment_link_reference_id && payment_link_status);
+
+    if (!payment_id || !signature || (!order_id && !isPaymentLinkVerification)) {
       return new Response(
         JSON.stringify({ error: "Missing required fields." }),
         {
@@ -64,10 +88,11 @@ Deno.serve(async (req) => {
       );
     }
 
-    const expectedSignature = await hmacSha256(
-      `${order_id}|${payment_id}`,
-      keySecret,
-    );
+    const signaturePayload = isPaymentLinkVerification
+      ? `${payment_link_id}|${payment_link_reference_id}|${payment_link_status}|${payment_id}`
+      : `${order_id}|${payment_id}`;
+
+    const expectedSignature = await hmacSha256(signaturePayload, keySecret);
 
     if (expectedSignature != signature) {
       return new Response(
@@ -101,13 +126,19 @@ Deno.serve(async (req) => {
     const paid =
       paymentData.status === "captured" ||
       paymentData.status === "authorized";
+    const resolvedAppOrderId =
+      app_order_id ?? payment_link_reference_id ?? asString(paymentData.notes?.app_order_id);
+
+    if (paid && resolvedAppOrderId.trim().length > 0) {
+      await updateAppPaymentRecord(resolvedAppOrderId, payment_id);
+    }
 
     return new Response(
       JSON.stringify({
         order_status: paid ? "paid" : paymentData.status ?? "failed",
         payment_id,
         razorpay_order_id: order_id,
-        app_order_id,
+        app_order_id: resolvedAppOrderId,
       }),
       {
         status: 200,
@@ -126,3 +157,30 @@ Deno.serve(async (req) => {
   }
 });
 
+async function updateAppPaymentRecord(appOrderId: string, paymentId: string) {
+  const supabaseUrl = Deno.env.get("SUPABASE_URL");
+  const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+  if (!supabaseUrl || !serviceRoleKey) {
+    console.log("Supabase env not configured; skipping app payment update.");
+    return;
+  }
+
+  const supabase = createClient(
+    supabaseUrl,
+    serviceRoleKey,
+  ) as SupabaseClientLike;
+
+  await supabase
+    .from("orders")
+    .update({ transaction_id: paymentId })
+    .eq("order_id", appOrderId);
+
+  await supabase
+    .from("requirements")
+    .update({ is_fixed: true })
+    .eq("order_id", appOrderId);
+}
+
+function asString(value: unknown) {
+  return typeof value === "string" ? value : "";
+}

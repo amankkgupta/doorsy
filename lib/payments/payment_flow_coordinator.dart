@@ -137,7 +137,6 @@ class PaymentFlowCoordinator<TPending> {
         if (kIsWeb) {
           await _openWebCheckout(paymentSession.checkoutUrl);
           paymentFlowLoading.value = false;
-          await _showWebCheckoutPendingStatus();
           return;
         }
 
