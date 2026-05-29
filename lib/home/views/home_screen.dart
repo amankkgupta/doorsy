@@ -1916,7 +1916,7 @@ class _SupportTabState extends State<SupportTab>
         await PaymentGatewayConfig.initialize();
       }
 
-      if (!PaymentGatewayConfig.hasConfiguredGateway) {
+      if (!kIsWeb && !PaymentGatewayConfig.hasConfiguredGateway) {
         if (mounted && parentContext.mounted) {
           ScaffoldMessenger.of(parentContext).showSnackBar(
             const SnackBar(

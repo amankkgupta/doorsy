@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 import 'package:provider/provider.dart';
@@ -341,7 +342,7 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
   }) {
     return _hasRange(range) ||
         _isFreeProduct(amount) ||
-        !PaymentGatewayConfig.hasConfiguredGateway;
+        (!kIsWeb && !PaymentGatewayConfig.hasConfiguredGateway);
   }
 
   num _effectiveFee({required dynamic amount, required dynamic range}) {
