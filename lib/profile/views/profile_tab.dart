@@ -6,7 +6,6 @@ import 'package:doorsy/auth/viewmodels/auth_view_model.dart';
 import 'package:doorsy/home/viewmodels/home_view_model.dart';
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
-import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 
 class ProfileTab extends StatelessWidget {
   const ProfileTab({super.key});
@@ -85,21 +84,21 @@ class _ProfileLoadingState extends StatelessWidget {
 class _SignedInProfile extends StatelessWidget {
   const _SignedInProfile({required this.authViewModel});
 
-  static const List<({String title, FaIconData icon, String url})>
+  static const List<({String title, IconData icon, String url})>
   _profileItems = [
     (
       title: 'Privacy Policy',
-      icon: FontAwesomeIcons.shieldHalved,
+      icon: Icons.privacy_tip_outlined,
       url: AppConstants.policyUrl,
     ),
     (
       title: 'Terms & Conditions',
-      icon: FontAwesomeIcons.scaleBalanced,
+      icon: Icons.description_outlined,
       url: AppConstants.termsUrl,
     ),
     (
       title: 'Refund & Cancellation',
-      icon: FontAwesomeIcons.fileInvoiceDollar,
+      icon: Icons.receipt_long_outlined,
       url: AppConstants.refundPolicyUrl,
     ),
   ];
@@ -147,8 +146,8 @@ class _SignedInProfile extends StatelessWidget {
                         fit: BoxFit.cover,
                         errorBuilder: (context, error, stackTrace) {
                           return const Center(
-                            child: FaIcon(
-                              FontAwesomeIcons.user,
+                            child: Icon(
+                              Icons.person_outline_rounded,
                               color: AppTheme.seedColor,
                               size: 30,
                             ),
@@ -156,8 +155,8 @@ class _SignedInProfile extends StatelessWidget {
                         },
                       )
                     : const Center(
-                        child: FaIcon(
-                          FontAwesomeIcons.user,
+                        child: Icon(
+                          Icons.person_outline_rounded,
                           color: AppTheme.seedColor,
                           size: 30,
                         ),
@@ -197,7 +196,7 @@ class _SignedInProfile extends StatelessWidget {
                   aspectRatio: 1,
                   child: _ProfileQuickTile(
                     title: 'Invite friends',
-                    icon: FontAwesomeIcons.gift,
+                    icon: Icons.card_giftcard_outlined,
                     onTap: () =>
                         Navigator.pushNamed(context, AppRoutes.referAndEarn),
                   ),
@@ -209,7 +208,7 @@ class _SignedInProfile extends StatelessWidget {
                   aspectRatio: 1,
                   child: _ProfileQuickTile(
                     title: 'Secure Vault',
-                    icon: FontAwesomeIcons.lock,
+                    icon: Icons.lock_outline_rounded,
                     onTap: () =>
                         Navigator.pushNamed(context, AppRoutes.documents),
                   ),
@@ -232,7 +231,7 @@ class _SignedInProfile extends StatelessWidget {
             padding: const EdgeInsets.only(bottom: 10),
             child: _ProfileMenuTile(
               title: 'Contact Us',
-              icon: FontAwesomeIcons.headset,
+              icon: Icons.headset_mic_outlined,
               onTap: () => Navigator.pushNamed(context, AppRoutes.contactUs),
             ),
           ),
@@ -240,13 +239,13 @@ class _SignedInProfile extends StatelessWidget {
             padding: const EdgeInsets.only(bottom: 10),
             child: _ProfileMenuTile(
               title: 'About Us',
-              icon: FontAwesomeIcons.circleInfo,
+              icon: Icons.info_outline_rounded,
               onTap: () => Navigator.pushNamed(context, AppRoutes.aboutUs),
             ),
           ),
           _ProfileMenuTile(
             title: 'Sign Out',
-            icon: FontAwesomeIcons.arrowRightFromBracket,
+            icon: Icons.logout_outlined,
             isDanger: true,
             trailing: authViewModel.isLoading
                 ? const SizedBox(
@@ -310,7 +309,7 @@ class _ProfileMenuTile extends StatelessWidget {
   });
 
   final String title;
-  final FaIconData icon;
+  final IconData icon;
   final bool isDanger;
   final Widget? trailing;
   final VoidCallback? onTap;
@@ -337,7 +336,7 @@ class _ProfileMenuTile extends StatelessWidget {
           ),
           child: Row(
             children: [
-              FaIcon(icon, color: color, size: 24),
+              Icon(icon, color: color, size: 24),
               const SizedBox(width: 14),
               Expanded(
                 child: Text(
@@ -372,7 +371,7 @@ class _ProfileQuickTile extends StatelessWidget {
   });
 
   final String title;
-  final FaIconData icon;
+  final IconData icon;
   final VoidCallback? onTap;
 
   @override
@@ -392,7 +391,7 @@ class _ProfileQuickTile extends StatelessWidget {
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              FaIcon(icon, color: AppTheme.seedColor, size: 28),
+              Icon(icon, color: AppTheme.seedColor, size: 28),
               const SizedBox(height: 10),
               Text(
                 title,
