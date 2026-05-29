@@ -84,24 +84,24 @@ class _ProfileLoadingState extends StatelessWidget {
 class _SignedInProfile extends StatelessWidget {
   const _SignedInProfile({required this.authViewModel});
 
-  static const List<({String title, IconData icon, String url})>
-  _profileItems = [
-    (
-      title: 'Privacy Policy',
-      icon: Icons.privacy_tip_outlined,
-      url: AppConstants.policyUrl,
-    ),
-    (
-      title: 'Terms & Conditions',
-      icon: Icons.description_outlined,
-      url: AppConstants.termsUrl,
-    ),
-    (
-      title: 'Refund & Cancellation',
-      icon: Icons.receipt_long_outlined,
-      url: AppConstants.refundPolicyUrl,
-    ),
-  ];
+  static const List<({String title, IconData icon, String url})> _profileItems =
+      [
+        (
+          title: 'Privacy Policy',
+          icon: Icons.assignment_turned_in_outlined,
+          url: AppConstants.policyUrl,
+        ),
+        (
+          title: 'Terms & Conditions',
+          icon: Icons.assignment_outlined,
+          url: AppConstants.termsUrl,
+        ),
+        (
+          title: 'Refund & Cancellation',
+          icon: Icons.assignment_turned_in_outlined,
+          url: AppConstants.refundPolicyUrl,
+        ),
+      ];
 
   final AuthViewModel authViewModel;
 
@@ -196,7 +196,7 @@ class _SignedInProfile extends StatelessWidget {
                   aspectRatio: 1,
                   child: _ProfileQuickTile(
                     title: 'Invite friends',
-                    icon: Icons.card_giftcard_outlined,
+                    icon: Icons.person_outline_rounded,
                     onTap: () =>
                         Navigator.pushNamed(context, AppRoutes.referAndEarn),
                   ),
@@ -208,7 +208,7 @@ class _SignedInProfile extends StatelessWidget {
                   aspectRatio: 1,
                   child: _ProfileQuickTile(
                     title: 'Secure Vault',
-                    icon: Icons.lock_outline_rounded,
+                    icon: Icons.assignment_outlined,
                     onTap: () =>
                         Navigator.pushNamed(context, AppRoutes.documents),
                   ),
@@ -231,7 +231,7 @@ class _SignedInProfile extends StatelessWidget {
             padding: const EdgeInsets.only(bottom: 10),
             child: _ProfileMenuTile(
               title: 'Contact Us',
-              icon: Icons.headset_mic_outlined,
+              icon: Icons.chat_bubble_outline_rounded,
               onTap: () => Navigator.pushNamed(context, AppRoutes.contactUs),
             ),
           ),
@@ -239,13 +239,13 @@ class _SignedInProfile extends StatelessWidget {
             padding: const EdgeInsets.only(bottom: 10),
             child: _ProfileMenuTile(
               title: 'About Us',
-              icon: Icons.info_outline_rounded,
+              icon: Icons.home_outlined,
               onTap: () => Navigator.pushNamed(context, AppRoutes.aboutUs),
             ),
           ),
           _ProfileMenuTile(
             title: 'Sign Out',
-            icon: Icons.logout_outlined,
+            icon: Icons.person_outline_rounded,
             isDanger: true,
             trailing: authViewModel.isLoading
                 ? const SizedBox(
