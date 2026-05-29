@@ -34,13 +34,22 @@ class AppRoutes {
   static const latestNews = '/latest-news';
   static const notifications = '/notifications';
   static const referAndEarn = '/refer-and-earn';
+  static const String signInTitle = 'Doorsy: Book experts services';
+
+  static Widget _signInScreenWithTitle() {
+    return Title(
+      title: signInTitle,
+      color: Colors.black,
+      child: const SignInScreen(),
+    );
+  }
 
   static Map<String, WidgetBuilder> get routes => {
     splash: (_) => const _PublicRoute(
       child: SplashScreen(),
       showWhileInitializing: true,
     ),
-    signIn: (_) => const _PublicRoute(child: SignInScreen()),
+    signIn: (_) => _PublicRoute(child: _signInScreenWithTitle()),
     home: (_) => const _ProtectedRoute(child: HomeScreen()),
     productDetails: (_) => const _ProtectedRoute(
       child: TabletWidthPage(child: ProductDetailsScreen()),
@@ -92,7 +101,10 @@ class AppRoutes {
           ),
         );
       case signIn:
-        return _materialRoute(settings, const _PublicRoute(child: SignInScreen()));
+        return _materialRoute(
+          settings,
+          _PublicRoute(child: _signInScreenWithTitle()),
+        );
       case home:
         return _materialRoute(
           settings,
@@ -289,7 +301,7 @@ class _ProtectedRoute extends StatelessWidget {
         }
 
         if (!authViewModel.isLoggedIn) {
-          return const SignInScreen();
+          return AppRoutes._signInScreenWithTitle();
         }
 
         return child;
