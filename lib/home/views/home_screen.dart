@@ -1613,6 +1613,7 @@ class _SupportTabState extends State<SupportTab>
       phone: phone,
       payableAmount: payableAmount,
       customerEmail: Supabase.instance.client.auth.currentUser?.email,
+      appOrderId: orderId,
       createPendingPayment: (gatewayOrderId) {
         return pendingPayment.copyWith(
           fee: payableAmount,

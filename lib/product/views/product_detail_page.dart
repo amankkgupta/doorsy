@@ -558,6 +558,7 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
         phone: phone,
         payableAmount: payableAmount,
         customerEmail: Supabase.instance.client.auth.currentUser?.email,
+        appOrderId: orderId,
         createPendingPayment: (gatewayOrderId) {
           return _PendingOrderPayload(
             appOrderId: orderId,

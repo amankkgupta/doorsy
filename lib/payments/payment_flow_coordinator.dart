@@ -107,6 +107,7 @@ class PaymentFlowCoordinator<TPending> {
     required num payableAmount,
     required PaymentPendingFactory<TPending> createPendingPayment,
     String? customerEmail,
+    String? appOrderId,
   }) async {
     paymentFlowLoading.value = true;
 
@@ -128,6 +129,7 @@ class PaymentFlowCoordinator<TPending> {
           customerPhone: phone,
           amount: amountText,
           returnUrl: returnUrl,
+          appOrderId: appOrderId,
         );
 
         _pendingSetter(await createPendingPayment(paymentSession.orderId));

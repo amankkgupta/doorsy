@@ -17,6 +17,7 @@ class RazorpayPaymentService {
     required String customerPhone,
     required String amount,
     String? returnUrl,
+    String? appOrderId,
   }) async {
     try {
       if (AppConstants.razorpayCreateOrder.trim().isEmpty) {
@@ -32,6 +33,8 @@ class RazorpayPaymentService {
           'amount': double.parse(amount),
           if (returnUrl != null && returnUrl.trim().isNotEmpty)
             'return_url': returnUrl.trim(),
+          if (appOrderId != null && appOrderId.trim().isNotEmpty)
+            'app_order_id': appOrderId.trim(),
         },
       );
 
