@@ -113,7 +113,7 @@ class _PaymentSummaryScreenState extends State<PaymentSummaryScreen> {
         _appliedDiscountPercent = null;
         _payableAmount = widget.totalChargeValue;
         _payableAmountText = widget.totalChargeText;
-        _couponMessage = 'Enter a coupon code to continue.';
+        _couponMessage = null;
       });
       return;
     }
@@ -546,7 +546,7 @@ class _PaymentSummaryScreenState extends State<PaymentSummaryScreen> {
                             ],
                           ),
                         ],
-                        if (_couponMessage != null) ...[
+                        if (_showCouponField && _couponMessage != null) ...[
                           const SizedBox(height: 10),
                           Text(
                             _couponMessage!,

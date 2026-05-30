@@ -27,6 +27,7 @@ class _OrderDetailsScreenState extends State<OrderDetailsScreen> {
   String? _orderId;
   ScaffoldMessengerState? _scaffoldMessenger;
   bool _isUpdatingTimeSlot = false;
+  bool _isRequestingCancellation = false;
 
   @override
   void didChangeDependencies() {
@@ -70,6 +71,7 @@ class _OrderDetailsScreenState extends State<OrderDetailsScreen> {
             product_name,
             message,
             status,
+            cancel_request,
             time_slot,
             first_document_url,
             second_document_name,
@@ -78,7 +80,8 @@ class _OrderDetailsScreenState extends State<OrderDetailsScreen> {
             phone,
             applicant_name,
             is_others,
-            support_phone
+            support_phone,
+            transaction_id
           ''')
           .eq('order_id', orderId)
           .single();
@@ -191,6 +194,113 @@ class _OrderDetailsScreenState extends State<OrderDetailsScreen> {
     }
   }
 
+  bool _isPaidOrder(Map<String, dynamic> order) {
+    final transactionId = order['transaction_id']?.toString().trim() ?? '';
+
+    return transactionId.isNotEmpty;
+  }
+
+  bool _isCancellingStatus(String status) {
+    switch (status.trim().toLowerCase()) {
+      case 'cancelling':
+      case 'canceling':
+        return true;
+      default:
+        return false;
+    }
+  }
+
+  bool _canRequestCancellation(String status) {
+    switch (status.trim().toLowerCase()) {
+      case 'completed':
+      case 'rejected':
+      case 'refunded':
+      case 'cancelled':
+      case 'canceled':
+      case 'cancelling':
+      case 'canceling':
+        return false;
+      default:
+        return true;
+    }
+  }
+
+  Future<void> _requestCancellation(String orderId) async {
+    if (_isRequestingCancellation) {
+      return;
+    }
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) {
+        return AlertDialog(
+          title: const Text('Request cancellation?'),
+          content: const Text(
+            'Your order status will move to Cancelling while our team reviews the request.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext, false),
+              child: const Text('No'),
+            ),
+            ElevatedButton(
+              onPressed: () => Navigator.pop(dialogContext, true),
+              child: const Text('Yes, request'),
+            ),
+          ],
+        );
+      },
+    );
+
+    if (confirmed != true || !mounted) {
+      return;
+    }
+
+    setState(() {
+      _isRequestingCancellation = true;
+    });
+
+    try {
+      await Supabase.instance.client
+          .from('orders')
+          .update({'cancel_request': true, 'status': 'cancelling'})
+          .eq('order_id', orderId);
+
+      if (!mounted) {
+        return;
+      }
+
+      setState(() {
+        _orderFuture = _fetchOrderDetails(orderId);
+      });
+      context.read<HomeViewModel>().requestOrdersRefresh();
+      _showSnackBar(
+        const SnackBar(
+          content: Text('Cancellation request sent'),
+          duration: Duration(seconds: 1),
+        ),
+      );
+    } catch (error) {
+      AppLogger.log('Cancellation request failed: $error');
+      if (!mounted) {
+        return;
+      }
+
+      _showSnackBar(
+        const SnackBar(
+          content: Text('Unable to request cancellation'),
+          duration: Duration(seconds: 1),
+        ),
+      );
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isRequestingCancellation = false;
+        });
+      }
+    }
+  }
+
   Color _statusColor(String status) {
     switch (status.trim().toLowerCase()) {
       case 'completed':
@@ -199,6 +309,11 @@ class _OrderDetailsScreenState extends State<OrderDetailsScreen> {
         return const Color(0xFFD24B4B);
       case 'refunded':
         return const Color(0xFF9C6ADE);
+      case 'cancelled':
+      case 'canceled':
+        return const Color(0xFF697386);
+      case 'cancelling':
+      case 'canceling':
       case 'in progress':
       case 'in_progress':
       case 'action needed':
@@ -223,6 +338,12 @@ class _OrderDetailsScreenState extends State<OrderDetailsScreen> {
         return 'Rejected';
       case 'refunded':
         return 'Refunded';
+      case 'cancelled':
+      case 'canceled':
+        return 'Cancelled';
+      case 'cancelling':
+      case 'canceling':
+        return 'Cancelling';
       case 'action_needed':
       case 'action needed':
         return 'Action Needed';
@@ -405,6 +526,14 @@ class _OrderDetailsScreenState extends State<OrderDetailsScreen> {
           final createdAt = _formatDate(order['created_at']);
           final hasTimeSlot = _hasTimeSlot(order['time_slot']);
           final timeSlot = hasTimeSlot ? _formatDate(order['time_slot']) : '';
+          final hasCancellationRequest = order['cancel_request'] == true;
+          final isCancelling = _isCancellingStatus(status);
+          final showCancellationNotice =
+              isCancelling ||
+              (hasCancellationRequest && _canRequestCancellation(status));
+          final canRequestCancellation =
+              !hasCancellationRequest && _canRequestCancellation(status);
+          final isPaidOrder = _isPaidOrder(order);
           final phone = (order['phone'] ?? '--').toString();
           final supportPhone = (order['support_phone'] ?? '').toString();
           final isOthers = order['is_others'] == true;
@@ -527,6 +656,43 @@ class _OrderDetailsScreenState extends State<OrderDetailsScreen> {
                   ],
                 ),
                 const SizedBox(height: 16),
+                if (showCancellationNotice) ...[
+                  _CancellationNotice(isPaidOrder: isPaidOrder),
+                  const SizedBox(height: 16),
+                ],
+                if (canRequestCancellation) ...[
+                  SizedBox(
+                    width: double.infinity,
+                    child: OutlinedButton.icon(
+                      onPressed: _isRequestingCancellation
+                          ? null
+                          : () => _requestCancellation(orderId),
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: const Color(0xFFD24B4B),
+                        side: const BorderSide(color: Color(0xFFD24B4B)),
+                        padding: const EdgeInsets.symmetric(vertical: 14),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(16),
+                        ),
+                      ),
+                      icon: _isRequestingCancellation
+                          ? const SizedBox(
+                              width: 18,
+                              height: 18,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
+                          : const Icon(Icons.cancel_outlined, size: 20),
+                      label: const Text(
+                        'Request cancellation',
+                        style: TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                ],
                 SizedBox(
                   width: double.infinity,
                   child: ElevatedButton.icon(
@@ -754,6 +920,51 @@ class _StatusBadge extends StatelessWidget {
             fontWeight: FontWeight.w700,
           ),
         ),
+      ),
+    );
+  }
+}
+
+class _CancellationNotice extends StatelessWidget {
+  const _CancellationNotice({required this.isPaidOrder});
+
+  final bool isPaidOrder;
+
+  @override
+  Widget build(BuildContext context) {
+    final message = isPaidOrder
+        ? 'Cancellation request received. If your amount is paid, it will be refunded after the request is approved.'
+        : 'Cancellation request received. Our team will review it shortly.';
+
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: const Color(0xFFFFF7E8),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: const Color(0xFFF2D39A)),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Icon(
+            Icons.info_outline_rounded,
+            color: Color(0xFFE39A22),
+            size: 20,
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              message,
+              style: const TextStyle(
+                color: AppTheme.primaryTextColor,
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+                height: 1.4,
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }

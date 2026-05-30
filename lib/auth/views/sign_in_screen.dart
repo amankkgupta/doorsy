@@ -648,7 +648,7 @@ class _SignInActionPanel extends StatelessWidget {
               ],
             ),
           ],
-          if (referCodeMessage != null) ...[
+          if (showReferCodeField && referCodeMessage != null) ...[
             const SizedBox(height: 10),
             Text(
               referCodeMessage!,

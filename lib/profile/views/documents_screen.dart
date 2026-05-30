@@ -28,6 +28,72 @@ class DocumentsScreen extends StatefulWidget {
   State<DocumentsScreen> createState() => _DocumentsScreenState();
 }
 
+class _VaultTypeButton extends StatelessWidget {
+  const _VaultTypeButton({
+    required this.label,
+    required this.icon,
+    required this.isSelected,
+    required this.isDisabled,
+    required this.onTap,
+  });
+
+  final String label;
+  final IconData icon;
+  final bool isSelected;
+  final bool isDisabled;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final foregroundColor = isDisabled
+        ? AppTheme.secondaryTextColor
+        : isSelected
+        ? AppTheme.seedColor
+        : AppTheme.primaryTextColor;
+
+    return Material(
+      color: isSelected
+          ? AppTheme.seedColor.withValues(alpha: 0.08)
+          : const Color(0xFFF8FBFD),
+      borderRadius: BorderRadius.circular(16),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(16),
+        onTap: isDisabled ? null : onTap,
+        child: Container(
+          height: 48,
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(
+              color: isSelected ? AppTheme.seedColor : const Color(0xFFDCEBF1),
+            ),
+          ),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(icon, size: 19, color: foregroundColor),
+              const SizedBox(width: 8),
+              Flexible(
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: foregroundColor,
+                    fontSize: 14,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class _DocumentsScreenState extends State<DocumentsScreen>
     with RefreshDebounceMixin<DocumentsScreen> {
   static const String _documentsBucket = 'documents';
@@ -323,7 +389,7 @@ class _DocumentsScreenState extends State<DocumentsScreen>
 
     await showDialog<void>(
       context: context,
-      barrierDismissible: false,
+      barrierDismissible: true,
       builder: (dialogContext) {
         bool isFileUpload = true;
         return StatefulBuilder(
@@ -404,222 +470,250 @@ class _DocumentsScreenState extends State<DocumentsScreen>
               }
             }
 
-            return AlertDialog(
-              insetPadding: const EdgeInsets.symmetric(
-                horizontal: 24,
-                vertical: 24,
-              ),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(28),
-              ),
-              contentPadding: const EdgeInsets.fromLTRB(24, 24, 24, 20),
-              content: SingleChildScrollView(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Align(
-                      alignment: Alignment.topRight,
-                      child: IconButton(
-                        onPressed: isSubmitting
-                            ? null
-                            : () => Navigator.of(dialogContext).pop(),
-                        icon: const Icon(
-                          Icons.close_rounded,
-                          color: AppTheme.secondaryTextColor,
-                          size: 30,
-                        ),
-                        padding: EdgeInsets.zero,
-                        constraints: const BoxConstraints(
-                          minWidth: 44,
-                          minHeight: 44,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 4),
-                    const Text(
-                      'Add to Secure Vault',
-                      style: TextStyle(
-                        color: AppTheme.primaryTextColor,
-                        fontSize: 20,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                    const SizedBox(height: 14),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: RadioListTile<bool>(
-                            value: true,
-                            groupValue: isFileUpload,
-                            onChanged: isSubmitting
-                                ? null
-                                : (value) {
-                                    if (value != null) {
-                                      setDialogState(() {
-                                        isFileUpload = value;
-                                      });
-                                    }
-                                  },
-                            title: const Text('File'),
-                            contentPadding: EdgeInsets.zero,
-                            dense: true,
-                          ),
-                        ),
-                        Expanded(
-                          child: RadioListTile<bool>(
-                            value: false,
-                            groupValue: isFileUpload,
-                            onChanged: isSubmitting
-                                ? null
-                                : (value) {
-                                    if (value != null) {
-                                      setDialogState(() {
-                                        isFileUpload = value;
-                                      });
-                                    }
-                                  },
-                            title: const Text('Text'),
-                            contentPadding: EdgeInsets.zero,
-                            dense: true,
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 14),
-                    TextField(
-                      controller: nameController,
-                      textInputAction: TextInputAction.next,
-                      decoration: InputDecoration(
-                        labelText: isFileUpload
-                            ? 'File Name (Optional)'
-                            : 'Text Name (Optional)',
-                        filled: true,
-                        fillColor: const Color(0xFFF4FAFC),
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(18),
-                          borderSide: BorderSide.none,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 14),
-                    if (isFileUpload) ...[
-                      SizedBox(
-                        width: double.infinity,
-                        child: OutlinedButton(
-                          onPressed: isSubmitting
-                              ? null
-                              : () async {
-                                  final file = await _pickFile(context);
-                                  if (file == null) {
-                                    return;
-                                  }
+            final screenSize = MediaQuery.sizeOf(context);
+            final dialogWidth = screenSize.width >= 720
+                ? 520.0
+                : screenSize.width - 32;
+            final dialogMaxHeight = screenSize.height - 48;
 
-                                  setDialogState(() {
-                                    selectedFile = file;
-                                    errorMessage = null;
-                                  });
-                                },
-                          style: OutlinedButton.styleFrom(
-                            foregroundColor: AppTheme.seedColor,
-                            side: const BorderSide(color: AppTheme.seedColor),
-                            padding: const EdgeInsets.symmetric(vertical: 14),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(16),
-                            ),
+            return PopScope(
+              canPop: !isSubmitting,
+              child: Dialog(
+                insetPadding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 24,
+                ),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(24),
+                ),
+                clipBehavior: Clip.antiAlias,
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(
+                    maxWidth: dialogWidth,
+                    maxHeight: dialogMaxHeight,
+                  ),
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(20, 20, 20, 18),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text(
+                          'Add to Secure Vault',
+                          style: TextStyle(
+                            color: AppTheme.primaryTextColor,
+                            fontSize: 20,
+                            fontWeight: FontWeight.w700,
                           ),
-                          child: const Text(
-                            'Choose File',
-                            style: TextStyle(
-                              fontSize: 15,
-                              fontWeight: FontWeight.w700,
+                        ),
+                        const SizedBox(height: 6),
+                        const Text(
+                          'Save a file or text value for faster bookings later.',
+                          style: TextStyle(
+                            color: AppTheme.secondaryTextColor,
+                            fontSize: 13,
+                            height: 1.4,
+                          ),
+                        ),
+                        const SizedBox(height: 16),
+                        Flexible(
+                          child: SingleChildScrollView(
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Row(
+                                  children: [
+                                    Expanded(
+                                      child: _VaultTypeButton(
+                                        label: 'File',
+                                        icon: Icons.upload_file_rounded,
+                                        isSelected: isFileUpload,
+                                        isDisabled: isSubmitting,
+                                        onTap: () {
+                                          setDialogState(() {
+                                            isFileUpload = true;
+                                            errorMessage = null;
+                                          });
+                                        },
+                                      ),
+                                    ),
+                                    const SizedBox(width: 10),
+                                    Expanded(
+                                      child: _VaultTypeButton(
+                                        label: 'Text',
+                                        icon: Icons.notes_rounded,
+                                        isSelected: !isFileUpload,
+                                        isDisabled: isSubmitting,
+                                        onTap: () {
+                                          setDialogState(() {
+                                            isFileUpload = false;
+                                            errorMessage = null;
+                                          });
+                                        },
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                                const SizedBox(height: 14),
+                                TextField(
+                                  controller: nameController,
+                                  enabled: !isSubmitting,
+                                  textInputAction: TextInputAction.next,
+                                  decoration: InputDecoration(
+                                    labelText: isFileUpload
+                                        ? 'File Name (Optional)'
+                                        : 'Text Name (Optional)',
+                                    filled: true,
+                                    fillColor: const Color(0xFFF4FAFC),
+                                    border: OutlineInputBorder(
+                                      borderRadius: BorderRadius.circular(18),
+                                      borderSide: BorderSide.none,
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(height: 14),
+                                if (isFileUpload) ...[
+                                  SizedBox(
+                                    width: double.infinity,
+                                    child: OutlinedButton.icon(
+                                      onPressed: isSubmitting
+                                          ? null
+                                          : () async {
+                                              final file = await _pickFile(
+                                                context,
+                                              );
+                                              if (file == null) {
+                                                return;
+                                              }
+
+                                              setDialogState(() {
+                                                selectedFile = file;
+                                                errorMessage = null;
+                                              });
+                                            },
+                                      style: OutlinedButton.styleFrom(
+                                        foregroundColor: AppTheme.seedColor,
+                                        side: const BorderSide(
+                                          color: AppTheme.seedColor,
+                                        ),
+                                        padding: const EdgeInsets.symmetric(
+                                          vertical: 14,
+                                        ),
+                                        shape: RoundedRectangleBorder(
+                                          borderRadius: BorderRadius.circular(
+                                            16,
+                                          ),
+                                        ),
+                                      ),
+                                      icon: const Icon(
+                                        Icons.attach_file_rounded,
+                                        size: 20,
+                                      ),
+                                      label: const Text(
+                                        'Choose File',
+                                        style: TextStyle(
+                                          fontSize: 15,
+                                          fontWeight: FontWeight.w700,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                  if (selectedFile != null) ...[
+                                    const SizedBox(height: 10),
+                                    Container(
+                                      width: double.infinity,
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 14,
+                                        vertical: 12,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: const Color(0xFFEAF5F9),
+                                        borderRadius: BorderRadius.circular(14),
+                                        border: Border.all(
+                                          color: const Color(0xFFC9E1E9),
+                                        ),
+                                      ),
+                                      child: Text(
+                                        selectedFile!.name,
+                                        maxLines: 2,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: const TextStyle(
+                                          color: AppTheme.primaryTextColor,
+                                          fontSize: 15,
+                                          fontWeight: FontWeight.w700,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ] else ...[
+                                  TextField(
+                                    controller: textController,
+                                    enabled: !isSubmitting,
+                                    minLines: 4,
+                                    maxLines: 6,
+                                    decoration: InputDecoration(
+                                      labelText: 'Text Value',
+                                      alignLabelWithHint: true,
+                                      filled: true,
+                                      fillColor: const Color(0xFFF4FAFC),
+                                      border: OutlineInputBorder(
+                                        borderRadius: BorderRadius.circular(18),
+                                        borderSide: BorderSide.none,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                                if (errorMessage != null) ...[
+                                  const SizedBox(height: 12),
+                                  Text(
+                                    errorMessage!,
+                                    style: const TextStyle(
+                                      color: Color(0xFFB3261E),
+                                      fontSize: 13,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                ],
+                              ],
                             ),
                           ),
                         ),
-                      ),
-                      if (selectedFile != null) ...[
-                        const SizedBox(height: 10),
-                        Container(
+                        const SizedBox(height: 18),
+                        SizedBox(
                           width: double.infinity,
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 14,
-                            vertical: 12,
-                          ),
-                          decoration: BoxDecoration(
-                            color: const Color(0xFFEAF5F9),
-                            borderRadius: BorderRadius.circular(14),
-                            border: Border.all(color: const Color(0xFFC9E1E9)),
-                          ),
-                          child: Text(
-                            selectedFile!.name,
-                            style: const TextStyle(
-                              color: AppTheme.primaryTextColor,
-                              fontSize: 15,
-                              fontWeight: FontWeight.w700,
+                          child: ElevatedButton(
+                            onPressed: isSubmitting ? null : handleSubmit,
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: AppTheme.seedColor,
+                              foregroundColor: Colors.white,
+                              elevation: 0,
+                              padding: const EdgeInsets.symmetric(vertical: 15),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(16),
+                              ),
                             ),
+                            child: isSubmitting
+                                ? const SizedBox(
+                                    height: 20,
+                                    width: 20,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2.2,
+                                      color: Colors.white,
+                                    ),
+                                  )
+                                : const Text(
+                                    'Submit',
+                                    style: TextStyle(
+                                      fontSize: 15,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
                           ),
                         ),
                       ],
-                    ] else ...[
-                      TextField(
-                        controller: textController,
-                        maxLines: 5,
-                        decoration: InputDecoration(
-                          labelText: 'Text Value',
-                          alignLabelWithHint: true,
-                          filled: true,
-                          fillColor: const Color(0xFFF4FAFC),
-                          border: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(18),
-                            borderSide: BorderSide.none,
-                          ),
-                        ),
-                      ),
-                    ],
-                    if (errorMessage != null) ...[
-                      const SizedBox(height: 12),
-                      Text(
-                        errorMessage!,
-                        style: const TextStyle(
-                          color: Color(0xFFB3261E),
-                          fontSize: 13,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ],
-                    const SizedBox(height: 22),
-                    SizedBox(
-                      width: double.infinity,
-                      child: ElevatedButton(
-                        onPressed: isSubmitting ? null : handleSubmit,
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: AppTheme.seedColor,
-                          foregroundColor: Colors.white,
-                          elevation: 0,
-                          padding: const EdgeInsets.symmetric(vertical: 15),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(16),
-                          ),
-                        ),
-                        child: isSubmitting
-                            ? const SizedBox(
-                                height: 20,
-                                width: 20,
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 2.2,
-                                  color: Colors.white,
-                                ),
-                              )
-                            : const Text(
-                                'Submit',
-                                style: TextStyle(
-                                  fontSize: 15,
-                                  fontWeight: FontWeight.w700,
-                                ),
-                              ),
-                      ),
                     ),
-                  ],
+                  ),
                 ),
               ),
             );

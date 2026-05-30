@@ -4097,6 +4097,11 @@ class _OrderTile extends StatelessWidget {
         return const Color(0xFFD24B4B);
       case 'refunded':
         return const Color(0xFF9C6ADE);
+      case 'cancelled':
+      case 'canceled':
+        return const Color(0xFF697386);
+      case 'cancelling':
+      case 'canceling':
       case 'in progress':
       case 'in_progress':
       case 'action needed':
@@ -4121,6 +4126,12 @@ class _OrderTile extends StatelessWidget {
         return 'Rejected';
       case 'refunded':
         return 'Refunded';
+      case 'cancelled':
+      case 'canceled':
+        return 'Cancelled';
+      case 'cancelling':
+      case 'canceling':
+        return 'Cancelling';
       case 'action_needed':
       case 'action needed':
         return 'Action Needed';
