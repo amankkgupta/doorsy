@@ -17,4 +17,4 @@ flutter --version
 flutter config --no-analytics
 flutter config --enable-web
 flutter pub get
-flutter build web --release --no-wasm-dry-run --no-tree-shake-icons
+flutter build web --release --no-wasm-dry-run

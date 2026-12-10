@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -44,11 +45,19 @@ class AppRoutes {
     );
   }
 
-  static Map<String, WidgetBuilder> get routes => {
-    splash: (_) => const _PublicRoute(
-      child: SplashScreen(),
+  static Widget _startScreen() {
+    if (kIsWeb) {
+      return _PublicRoute(child: _signInScreenWithTitle());
+    }
+
+    return const _PublicRoute(
       showWhileInitializing: true,
-    ),
+      child: SplashScreen(),
+    );
+  }
+
+  static Map<String, WidgetBuilder> get routes => {
+    splash: (_) => _startScreen(),
     signIn: (_) => _PublicRoute(child: _signInScreenWithTitle()),
     home: (_) => const _ProtectedRoute(child: HomeScreen()),
     productDetails: (_) => const _ProtectedRoute(
@@ -85,6 +94,14 @@ class AppRoutes {
   static String orderDetailsPath(String orderId) =>
       '$orders/${Uri.encodeComponent(orderId)}';
 
+  static List<Route<dynamic>> webInitialRoutes(String routeName) {
+    final route = onGenerateRoute(RouteSettings(name: routeName));
+    return [
+      route ??
+          _materialRoute(const RouteSettings(name: splash), _startScreen()),
+    ];
+  }
+
   static Route<dynamic>? onGenerateRoute(RouteSettings settings) {
     final uri = Uri.tryParse(settings.name ?? '');
     if (uri == null) {
@@ -93,13 +110,7 @@ class AppRoutes {
 
     switch (uri.path) {
       case splash:
-        return _materialRoute(
-          settings,
-          const _PublicRoute(
-            child: SplashScreen(),
-            showWhileInitializing: true,
-          ),
-        );
+        return _materialRoute(settings, _startScreen());
       case signIn:
         return _materialRoute(
           settings,
@@ -215,13 +226,7 @@ class AppRoutes {
   }
 
   static Route<dynamic> unknownRoute(RouteSettings settings) {
-    return _materialRoute(
-      settings,
-      const _PublicRoute(
-        child: SplashScreen(),
-        showWhileInitializing: true,
-      ),
-    );
+    return _materialRoute(settings, _startScreen());
   }
 
   static Route<dynamic> _materialRoute(RouteSettings settings, Widget child) {
@@ -263,10 +268,9 @@ class _PublicRouteState extends State<_PublicRoute> {
                 return;
               }
 
-              Navigator.of(context).pushNamedAndRemoveUntil(
-                AppRoutes.home,
-                (route) => false,
-              );
+              Navigator.of(
+                context,
+              ).pushNamedAndRemoveUntil(AppRoutes.home, (route) => false);
             });
           }
           return const _AuthLoadingScreen();
@@ -309,4 +313,3 @@ class _ProtectedRoute extends StatelessWidget {
     );
   }
 }
-

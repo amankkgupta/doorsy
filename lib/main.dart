@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:doorsy/app_constants.dart';
 import 'package:doorsy/notifications/notification_service.dart';
 import 'package:doorsy/payments/payment_gateway_config.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
@@ -38,9 +39,10 @@ Future<void> main() async {
 
   runApp(const MyApp());
 
-  // Defer non-critical setup so native splash exits faster.
   unawaited(PaymentGatewayConfig.initialize());
-  unawaited(NotificationService.initialize());
+  if (!kIsWeb) {
+    unawaited(NotificationService.initialize());
+  }
 }
 
 class MyApp extends StatefulWidget {
@@ -95,6 +97,7 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
         theme: AppTheme.lightTheme,
         debugShowCheckedModeBanner: false,
         initialRoute: AppRoutes.splash,
+        onGenerateInitialRoutes: kIsWeb ? AppRoutes.webInitialRoutes : null,
         onGenerateRoute: AppRoutes.onGenerateRoute,
         onUnknownRoute: AppRoutes.unknownRoute,
         navigatorKey: AppRouteTracker.navigatorKey,

@@ -22,7 +22,7 @@ FLUTTER_VERSION=stable
 
 The build script uses Cloudflare's installed Flutter if available. If Flutter is not installed, it downloads the Flutter SDK into `.cloudflare/flutter`, enables web, runs `flutter pub get`, and builds the release web bundle.
 
-The `web/_redirects` file keeps Flutter deep links working on refresh, including paths like `/orders`, `/profile`, `/services`, and `/service/<id>`.
+Cloudflare Pages serves static assets directly and falls back to `index.html` for Flutter deep links such as `/orders`, `/profile`, `/services`, and `/service/<id>`.
 
 The `web/_headers` file adds production cache rules and basic security headers.
 
