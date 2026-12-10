@@ -7,7 +7,6 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:doorsy/app_logger.dart';
 import 'package:doorsy/app_theme.dart';
 import 'package:doorsy/shared/adaptive_page_route.dart';
-import 'package:doorsy/shared/platform_file_reader.dart';
 import 'package:doorsy/shared/refresh_debounce_mixin.dart';
 import 'package:doorsy/shared/tablet_width_page.dart';
 import 'package:font_awesome_flutter/font_awesome_flutter.dart';
@@ -191,29 +190,13 @@ class _DocumentsScreenState extends State<DocumentsScreen>
 
   Future<PlatformFile?> _pickFile(BuildContext context) async {
     try {
-      final result = await FilePicker.platform.pickFiles(
+      return await FilePicker.pickFile(
         type: FileType.custom,
-        withData: true,
         allowedExtensions: const ['pdf', 'jpg', 'jpeg', 'png', 'webp'],
       );
-
-      if (result == null || result.files.isEmpty) {
-        return null;
-      }
-
-      return result.files.single;
     } on MissingPluginException {
       try {
-        final result = await FilePicker.platform.pickFiles(
-          type: FileType.any,
-          withData: true,
-        );
-
-        if (result == null || result.files.isEmpty) {
-          return null;
-        }
-
-        return result.files.single;
+        return await FilePicker.pickFile();
       } on MissingPluginException {
         if (!context.mounted) {
           return null;
@@ -229,10 +212,6 @@ class _DocumentsScreenState extends State<DocumentsScreen>
         return null;
       }
     }
-  }
-
-  Future<Uint8List> _readFileBytes(PlatformFile file) async {
-    return readPlatformFileBytes(file);
   }
 
   String _buildStoragePath(String userId, String fileName) {
@@ -430,7 +409,7 @@ class _DocumentsScreenState extends State<DocumentsScreen>
                 String value = textValue;
 
                 if (isFileUpload && selectedFile != null) {
-                  final fileBytes = await _readFileBytes(selectedFile!);
+                  final fileBytes = await selectedFile!.readAsBytes();
                   final storagePath = _buildStoragePath(
                     userId,
                     selectedFile!.name,
@@ -583,7 +562,8 @@ class _DocumentsScreenState extends State<DocumentsScreen>
                                               final file = await _pickFile(
                                                 context,
                                               );
-                                              if (file == null) {
+                                              if (file == null ||
+                                                  !context.mounted) {
                                                 return;
                                               }
 

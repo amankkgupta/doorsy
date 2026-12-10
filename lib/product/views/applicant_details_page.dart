@@ -12,7 +12,6 @@ import 'package:doorsy/product/views/payment_page.dart';
 import 'package:doorsy/product/views/product_flow_types.dart';
 import 'package:doorsy/profile/views/documents_screen.dart';
 import 'package:doorsy/shared/adaptive_page_route.dart';
-import 'package:doorsy/shared/platform_file_reader.dart';
 import 'package:doorsy/shared/tablet_width_page.dart';
 import 'package:doorsy/shared/time_slot_picker.dart';
 
@@ -110,31 +109,15 @@ class _ApplicantDetailsScreenState extends State<ApplicantDetailsScreen> {
 
   Future<PlatformFile?> _pickFile() async {
     try {
-      final result = await FilePicker.platform.pickFiles(
+      return await FilePicker.pickFile(
         type: FileType.custom,
-        withData: true,
         allowedExtensions: const ['pdf', 'jpg', 'jpeg', 'png', 'webp'],
       );
-
-      if (result == null || result.files.isEmpty) {
-        return null;
-      }
-
-      return result.files.single;
     } on MissingPluginException catch (error) {
       AppLogger.log('Apply file picker missing plugin: $error');
 
       try {
-        final result = await FilePicker.platform.pickFiles(
-          type: FileType.any,
-          withData: true,
-        );
-
-        if (result == null || result.files.isEmpty) {
-          return null;
-        }
-
-        return result.files.single;
+        return await FilePicker.pickFile();
       } on MissingPluginException catch (fallbackError) {
         AppLogger.log(
           'Apply fallback file picker missing plugin: $fallbackError',
@@ -156,10 +139,6 @@ class _ApplicantDetailsScreenState extends State<ApplicantDetailsScreen> {
       AppLogger.log('Apply file pick failed: $error');
       return null;
     }
-  }
-
-  Future<Uint8List> _readFileBytes(PlatformFile file) async {
-    return readPlatformFileBytes(file);
   }
 
   String _buildStoragePath(String userId, String fileName) {
@@ -229,7 +208,7 @@ class _ApplicantDetailsScreenState extends State<ApplicantDetailsScreen> {
     FocusManager.instance.primaryFocus?.unfocus();
 
     final file = await _pickFile();
-    if (file == null) {
+    if (file == null || !mounted) {
       return;
     }
 
@@ -266,7 +245,7 @@ class _ApplicantDetailsScreenState extends State<ApplicantDetailsScreen> {
       }
 
       try {
-        final fileBytes = await _readFileBytes(file);
+        final fileBytes = await file.readAsBytes();
         final storagePath = _buildStoragePath(userId, file.name);
 
         await Supabase.instance.client.storage

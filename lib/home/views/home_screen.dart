@@ -21,7 +21,6 @@ import 'package:doorsy/payments/payment_flow_coordinator.dart';
 import 'package:doorsy/profile/views/profile_tab.dart';
 import 'package:doorsy/product/views/payment_page.dart';
 import 'package:doorsy/shared/adaptive_page_route.dart';
-import 'package:doorsy/shared/platform_file_reader.dart';
 import 'package:doorsy/shared/refresh_debounce_mixin.dart';
 import 'package:doorsy/shared/tablet_width_page.dart';
 import 'package:doorsy/shared/web_app_shell.dart';
@@ -1755,26 +1754,14 @@ class _SupportTabState extends State<SupportTab>
 
   Future<PlatformFile?> _pickFile() async {
     try {
-      final result = await FilePicker.platform.pickFiles(
+      return await FilePicker.pickFile(
         type: FileType.custom,
-        withData: true,
         allowedExtensions: const ['pdf', 'jpg', 'jpeg', 'png', 'webp'],
       );
-      if (result == null || result.files.isEmpty) {
-        return null;
-      }
-      return result.files.single;
     } on MissingPluginException catch (error) {
       AppLogger.log('Requirement file picker missing plugin: $error');
       try {
-        final result = await FilePicker.platform.pickFiles(
-          type: FileType.any,
-          withData: true,
-        );
-        if (result == null || result.files.isEmpty) {
-          return null;
-        }
-        return result.files.single;
+        return await FilePicker.pickFile();
       } on MissingPluginException catch (fallbackError) {
         AppLogger.log(
           'Requirement fallback file picker missing plugin: $fallbackError',
@@ -1785,13 +1772,6 @@ class _SupportTabState extends State<SupportTab>
       AppLogger.log('Requirement file pick failed: $error');
       return null;
     }
-  }
-
-  Future<Uint8List> _readFileBytes(PlatformFile file) async {
-    return readPlatformFileBytes(
-      file,
-      failureMessage: 'Unable to read selected file.',
-    );
   }
 
   String _buildStoragePath(String userId, String fileName) {
@@ -1833,7 +1813,7 @@ class _SupportTabState extends State<SupportTab>
       throw Exception('Unable to submit file requirement.');
     }
 
-    final fileBytes = await _readFileBytes(selectedFile);
+    final fileBytes = await selectedFile.readAsBytes();
     final storagePath = _buildStoragePath(userId, selectedFile.name);
 
     await client.storage
@@ -2002,7 +1982,7 @@ class _SupportTabState extends State<SupportTab>
           builder: (context, setDialogState) {
             Future<void> handleSelectDocument() async {
               final file = await _pickFile();
-              if (file == null) {
+              if (file == null || !context.mounted) {
                 return;
               }
               setDialogState(() {
